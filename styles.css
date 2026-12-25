@@ -214,3 +214,7 @@ textarea.in{min-height:84px;resize:vertical;line-height:1.5}
 .toast.show{opacity:1;transform:translateX(-50%)}
 .hide-num .money{filter:blur(7px);user-select:none}
 @media print{#nav,#fab,.top,.no-print{display:none!important}body{background:#fff}.glass{box-shadow:none;backdrop-filter:none}}
+
+/* layar tertutup saat aplikasi pindah ke latar belakang */
+body.veil #app,body.veil #nav,body.veil #fab,body.veil #sheet-wrap{visibility:hidden}
+body.veil{background:#F4F2FD}

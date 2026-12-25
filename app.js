@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.2.1';
+  const VERSION = '1.3.0';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -380,7 +380,7 @@
     if (billsOn(d).length) ds.push(COLOR.tagihan);
     return ds.slice(0, 3).map((c) => '<i style="background:' + (white ? '#fff' : c) + '"></i>').join('');
   }
-  function legend() { return '<div class="legend">' + [[fam().A, COLOR.A], [fam().B, COLOR.B], ['Berdua', COLOR.Both], ['Tanggal penting', COLOR.penting], ['Tagihan', COLOR.tagihan]].map((x) => '<span><i style="background:' + x[1] + '"></i>' + x[0] + '</span>').join('') + '</div>'; }
+  function legend() { return '<div class="legend">' + [[fam().A, COLOR.A], [fam().B, COLOR.B], ['Berdua', COLOR.Both], ['Tanggal penting', COLOR.penting], ['Tagihan', COLOR.tagihan]].map((x) => '<span><i style="background:' + x[1] + '"></i>' + esc(x[0]) + '</span>').join('') + '</div>'; }
   function financeHero(m, whoF) {
     const tx = txMonth(m, whoF); const spent = sum(tx); const prev = sum(txMonth(addMonths(m, -1), whoF)); const b = budget();
     const diff = prev ? Math.round((spent - prev) / prev * 100) : 0;
@@ -492,7 +492,7 @@
     let h = head('The Foundation', 'Notes penting', 'Nomor yang sering dicari, di satu tempat');
     h += chips(['Semua'].concat(NOTE_CATS), f, 'note-filter');
     NOTE_CATS.filter((c) => f === 'Semua' || f === c).forEach((c) => {
-      const ns = all.filter((n) => (n.category || 'Lainnya') === c).sort((a, b) => String(a.title).localeCompare(String(b.title)));
+      const ns = all.filter((n) => (NOTE_CATS.indexOf(n.category) >= 0 ? n.category : 'Lainnya') === c).sort((a, b) => String(a.title).localeCompare(String(b.title)));
       if (!ns.length) return;
       let card = h2(c, NOTE_ICON[c]);
       ns.forEach((n) => { card += noteRow(n); });
@@ -809,13 +809,44 @@
     const t = $('#kcal-total', r); if (t) t.textContent = mealKcal(r) ? 'Total ' + mealKcal(r).toLocaleString('id-ID') + ' kalori' : '';
   }
 
+  /* ---------- PIN: PBKDF2 dengan garam acak per HP, kunci bertahap ---------- */
+  async function pinDigest(pin, salt) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode('everyday:' + S.cfg.user + ':' + pin), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: unb64(salt), iterations: 120000, hash: 'SHA-256' }, base, 256);
+    return b64(bits);
+  }
+  async function pinMake(pin) { const salt = b64(crypto.getRandomValues(new Uint8Array(16))); S.cfg.pinSalt = salt; S.cfg.pinHash = await pinDigest(pin, salt); S.cfg.pinV = 2; }
+  async function pinOk(pin) {
+    if (S.cfg.pinV !== 2) return AKHash.sha256('everyday:' + S.cfg.user + ':' + pin) === S.cfg.pinHash;
+    const d = await pinDigest(pin, S.cfg.pinSalt); let diff = d.length ^ S.cfg.pinHash.length;
+    for (let i = 0; i < d.length; i++) diff |= d.charCodeAt(i) ^ (S.cfg.pinHash.charCodeAt(i) || 0);
+    return diff === 0;
+  }
+  function weakPin(p) {
+    if (/^(\d)\1{3}$/.test(p)) return true;
+    const seq = '01234567890', rev = '09876543210';
+    if (seq.indexOf(p) >= 0 || rev.indexOf(p) >= 0) return true;
+    if (/^(\d\d)\1$/.test(p)) return true;
+    return false;
+  }
+  const lockState = () => store.get('lock', { fails: 0, until: 0 });
+  function lockWait() { const l = lockState(); return Math.max(0, Math.ceil((l.until - Date.now()) / 1000)); }
+  function pinFail() {
+    const l = lockState(); l.fails = (l.fails || 0) + 1;
+    if (l.fails >= 5) l.until = Date.now() + Math.min(15 * 60, 30 * Math.pow(2, l.fails - 5)) * 1000;
+    store.set('lock', l); return l.fails;
+  }
+  function pinPass() { store.set('lock', { fails: 0, until: 0 }); }
+  const waitText = (sec) => sec >= 60 ? Math.ceil(sec / 60) + ' menit' : sec + ' detik';
+
   function askPin(title, onOk) {
     $('#dialog').innerHTML = '<h3>' + esc(title) + '</h3><input class="in" id="ask-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" style="text-align:center;font-size:22px;letter-spacing:.4em"><div class="btns"><button class="btn ghost" data-act="dlg-no">Batal</button><button class="btn" id="ask-ok">Buka</button></div>';
     $('#dialog-wrap').hidden = false;
     const inEl = $('#ask-pin'); setTimeout(() => { if (inEl.isConnected) inEl.focus(); }, 100);
-    const go = () => {
-      if (AKHash.sha256('everyday:' + S.cfg.user + ':' + inEl.value) === S.cfg.pinHash) { $('#dialog-wrap').hidden = true; onOk(); }
-      else { inEl.value = ''; toast('PIN salah.'); }
+    const go = async () => {
+      const w = lockWait(); if (w) { inEl.value = ''; toast('Terlalu banyak salah. Coba lagi dalam ' + waitText(w) + '.'); return; }
+      if (await pinOk(inEl.value)) { pinPass(); $('#dialog-wrap').hidden = true; onOk(); }
+      else { inEl.value = ''; const f = pinFail(); toast(f >= 5 ? 'PIN salah ' + f + ' kali. Tunggu ' + waitText(lockWait()) + '.' : 'PIN salah.'); }
     };
     $('#ask-ok').onclick = go;
     inEl.addEventListener('input', () => { if (inEl.value.length === 4) go(); });
@@ -854,7 +885,7 @@
   function exportCsv() {
     const m = S.month || ym(todayStr()); const tx = txMonth(m).sort((a, b) => a.date.localeCompare(b.date));
     const sp = {}; list('specials').forEach((s) => { sp[s.id] = s.name; });
-    const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const q = (v) => { let t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t) && typeof v !== 'number') t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
     const rows = [['Tanggal', 'Kategori', 'Keterangan', 'Jumlah', 'Dibayar oleh', 'Dompet', 'Acara khusus', 'Cara catat']].concat(tx.map((t) => [t.date, t.cat, t.note, num(t.amount), t.who, t.wallet, sp[t.special] || '', t.source || '']));
     const csv = '\ufeff' + rows.map((r) => r.map(q).join(',')).join('\r\n');
     const name = 'everyday-pengeluaran-' + m + '.csv';
@@ -884,10 +915,14 @@
       '<div class="card glass">' + h2('Target kalori harian', 'meal-journal') + '<div class="f2">' + field(fam().A, inp('kcal_A', kcalTarget(fam().A), 'text', '1800', ' inputmode="numeric"')) + field(fam().B, inp('kcal_B', kcalTarget(fam().B), 'text', '2200', ' inputmode="numeric"')) + '</div><div class="muted">Isi sesuai saran dokter atau ahli gizi kalian.</div><button class="btn ghost" data-act="kcal-save">Simpan target</button></div>' +
       '<div class="card glass">' + h2('Kata kunci rahasia keluarga', 'privasi') + '<div class="muted">Dipakai untuk mengunci notes rahasia seperti paspor. Ketik kata kunci yang sama di HP ' + esc(fam().A) + ' dan HP ' + esc(fam().B) + '. Kata kunci tidak dikirim ke mana pun.</div>' +
       (store.get('key', '') ? '<div class="parsed"><span>Status</span><span>Sudah diisi di HP ini</span></div>' : '') + field(store.get('key', '') ? 'Ganti kata kunci di HP ini' : 'Kata kunci', '<input class="in" name="pass" type="password" autocomplete="new-password" placeholder="Minimal 8 huruf">') + '<button class="btn ghost" data-act="pass-save">Simpan kata kunci</button></div>' +
-      '<div class="card glass">' + h2('Keamanan', 'pengaturan') + '<button class="btn ghost" data-act="pin-change">Ganti PIN</button><button class="btn ghost" data-act="lock-now">Kunci sekarang</button>' +
+      '<div class="card glass">' + h2('Keamanan', 'pengaturan') +
+      field('Kunci otomatis', sel('autolock', [[0, 'Langsung saat aplikasi ditutup'], [1, 'Setelah 1 menit'], [2, 'Setelah 2 menit'], [5, 'Setelah 5 menit'], [15, 'Setelah 15 menit']], autoLockMin())) +
+      '<button class="switch" data-act="toggle-hidepin" style="width:100%">Minta PIN untuk menampilkan angka<span class="tog' + (store.get('hidePin', true) ? ' on' : '') + '"></span></button>' +
+      '<div class="muted">PIN salah 5 kali membuat everyday. terkunci sementara, makin lama setiap salah lagi. Di mode Sheet bersama, salah 10 kali harus membuat PIN baru dengan kode rumah.</div>' +
+      '<button class="btn ghost" data-act="pin-change">Ganti PIN</button><button class="btn ghost" data-act="lock-now">Kunci sekarang</button>' +
       '<button class="btn ghost" data-act="backup">Unduh cadangan semua data</button>' + '<button class="btn danger" data-act="disconnect">Keluar dari HP ini</button></div>' +
       '<div class="muted" style="text-align:center">everyday. versi ' + VERSION + ' · Our Life, Our Plans, Our Journey.</div>';
-    openSheet('Pengaturan', body, (r) => { moneyInput(r, 'budget'); $$('[data-lim]', r).forEach((el) => el.addEventListener('input', () => { const n = num(el.value); el.value = n ? n.toLocaleString('id-ID') : ''; })); });
+    openSheet('Pengaturan', body, (r) => { const al = $('[name="autolock"]', r); if (al) al.addEventListener('change', () => { store.set('autolock', Number(al.value)); toast('Kunci otomatis diubah.'); }); moneyInput(r, 'budget'); $$('[data-lim]', r).forEach((el) => el.addEventListener('input', () => { const n = num(el.value); el.value = n ? n.toLocaleString('id-ID') : ''; })); });
   }
   function fabMenu() {
     const items = [['tx-new', 'todo', 'Catat pengeluaran'], ['paste-text', 'ngobrol', 'Paste teks'], ['paste-photo', 'ewallet', 'Foto invoice'], ['agenda-new', 'kalender-bersama', 'Tambah agenda'], ['todo-new', 'todo', 'Tambah to-do'], ['meal-new', 'meal-journal', 'Catat makan'], ['date-new', 'agenda-keluarga', 'Tanggal penting'], ['note-new', 'rekening', 'Tambah notes']];
@@ -900,7 +935,7 @@
   A.close = closeSheet;
   A['dlg-no'] = () => { $('#dialog-wrap').hidden = true; };
   A['dlg-yes'] = () => { $('#dialog-wrap').hidden = true; const f = S.dlgYes; S.dlgYes = null; if (f) f(); };
-  A['toggle-hide'] = () => { S.hide = !S.hide; store.set('hide', S.hide); render(); if (!$('#sheet-wrap').hidden && $('#sheet .tog')) $('#sheet .tog').classList.toggle('on', S.hide); };
+  A['toggle-hide'] = () => { if (S.hide && store.get('hidePin', true)) { askPin('Masukkan PIN untuk menampilkan angka', () => { S.hide = false; store.set('hide', false); render(); if ($('#sheet .tog')) $('#sheet .tog').classList.remove('on'); }); return; } S.hide = !S.hide; store.set('hide', S.hide); render(); if (!$('#sheet-wrap').hidden && $('#sheet .tog')) $('#sheet .tog').classList.toggle('on', S.hide); };
   A.settings = settingsSheet;
   A['sync-now'] = () => sync(true);
   A.month = (el) => { S.month = addMonths(S.month || ym(todayStr()), Number(el.dataset.v)); render(); };
@@ -1037,10 +1072,13 @@
     const p = formVal($('#sheet'), 'pass'); if (p.length < 8) { toast('Kata kunci minimal 8 huruf.'); return; }
     try { store.set('key', await deriveKey(p)); toast('Kata kunci tersimpan di HP ini.'); settingsSheet(); } catch (e) { toast('HP ini belum mendukung penguncian. Buka lewat alamat https.'); }
   };
-  A['pin-change'] = () => { closeSheet(); setPinFlow(true); };
+  A['pin-change'] = () => { askPin('Masukkan PIN lama dulu', () => { closeSheet(); setPinFlow(true); }); };
+  A['toggle-hidepin'] = () => { if (store.get('hidePin', true)) { askPin('Masukkan PIN untuk mematikan ini', () => { store.set('hidePin', false); settingsSheet(); }); } else { store.set('hidePin', true); settingsSheet(); } };
   A['lock-now'] = () => { closeSheet(); lock(); };
-  A.backup = () => { const blob = new Blob([JSON.stringify({ app: 'everyday.', version: VERSION, at: nowIso(), data: S.data }, null, 1)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'everyday-cadangan-' + todayStr() + '.json'; document.body.appendChild(a); a.click(); a.remove(); };
-  A.disconnect = () => confirmBox('Keluar dari HP ini?', S.cfg.mode === 'sheet' ? 'Data di Sheet bersama tetap aman. Untuk masuk lagi, siapkan URL aplikasi web dan kode rumah.' : 'Mode HP saja: semua data di HP ini ikut terhapus. Unduh cadangan dulu kalau perlu.', 'Keluar', () => { ['cfg', 'data', 'queue', 'lastSync', 'key'].forEach(store.del); location.reload(); }, true);
+  A.backup = () => confirmBox('Unduh cadangan?', 'File cadangan berisi semua catatan kalian, kecuali isi notes rahasia yang tetap teracak. Simpan di tempat yang aman dan jangan dikirim ke orang lain.', 'Unduh', () => A.backupGo());
+  A.backupGo = () => { const blob = new Blob([JSON.stringify({ app: 'everyday.', version: VERSION, at: nowIso(), data: S.data }, null, 1)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'everyday-cadangan-' + todayStr() + '.json'; document.body.appendChild(a); a.click(); a.remove(); };
+  A.disconnect = () => askPin('Masukkan PIN untuk keluar', () => A.disconnectGo());
+  A.disconnectGo = () => confirmBox('Keluar dari HP ini?', S.cfg.mode === 'sheet' ? 'Data di Sheet bersama tetap aman. Untuk masuk lagi, siapkan URL aplikasi web dan kode rumah.' : 'Mode HP saja: semua data di HP ini ikut terhapus. Unduh cadangan dulu kalau perlu.', 'Keluar', () => { ['cfg', 'data', 'queue', 'lastSync', 'key', 'lock', 'hide'].forEach(store.del); location.reload(); }, true);
 
   document.addEventListener('click', (e) => {
     const pk = e.target.closest('[data-pick] > button');
@@ -1105,19 +1143,25 @@
     });
   }
   function setPinFlow(changing) {
-    pinPad(changing ? 'PIN baru' : 'Buat PIN ' + S.cfg.user, '4 angka untuk membuka everyday. di HP ini', (p1) => {
-      pinPad('Ulangi PIN', '', (p2) => {
+    pinPad(changing ? 'PIN baru' : 'Buat PIN ' + S.cfg.user, '4 angka untuk membuka everyday. di HP ini. Hindari tanggal lahir dan angka berurutan.', (p1) => {
+      if (weakPin(p1)) { toast('PIN ini terlalu mudah ditebak. Pilih 4 angka lain.'); setPinFlow(changing); return; }
+      pinPad('Ulangi PIN', '', async (p2) => {
         if (p1 !== p2) { toast('PIN tidak sama, ulangi.'); setPinFlow(changing); return; }
-        S.cfg.pinHash = AKHash.sha256('everyday:' + S.cfg.user + ':' + p1); store.set('cfg', S.cfg);
-        S.fails = 0; enterApp(); if (changing) toast('PIN sudah diganti.');
+        await pinMake(p1); store.set('cfg', S.cfg);
+        pinPass(); enterApp(); if (changing) toast('PIN sudah diganti.');
       });
     });
   }
   function lock() { S.unlocked = false; $('#nav').hidden = true; if ($('#fab')) $('#fab').hidden = true; closeSheet(); unlockScreen(); }
   function unlockScreen() {
-    pinPad('Halo, ' + S.cfg.user, 'Masukkan PIN', (p) => {
-      if (AKHash.sha256('everyday:' + S.cfg.user + ':' + p) === S.cfg.pinHash) { S.fails = 0; enterApp(); }
-      else { S.fails = (S.fails || 0) + 1; toast(S.fails >= 5 ? 'Salah 5 kali. Tunggu 30 detik.' : 'PIN salah.'); if (S.fails >= 5) { gate().style.pointerEvents = 'none'; setTimeout(() => { gate().style.pointerEvents = ''; S.fails = 0; }, 30000); } }
+    const w0 = lockWait();
+    pinPad('Halo, ' + S.cfg.user, w0 ? 'Terlalu banyak salah. Coba lagi dalam ' + waitText(w0) + '.' : 'Masukkan PIN', async (p) => {
+      const w = lockWait(); if (w) { toast('Coba lagi dalam ' + waitText(w) + '.'); return; }
+      if (await pinOk(p)) { pinPass(); enterApp(); return; }
+      const f = pinFail();
+      if (S.cfg.mode === 'sheet' && f >= 10) { toast('PIN salah 10 kali. Buat PIN baru dengan kode rumah.'); forgotPin(); return; }
+      toast(f >= 5 ? 'PIN salah ' + f + ' kali. Tunggu ' + waitText(lockWait()) + '.' : 'PIN salah.');
+      if (f >= 5) unlockScreen();
     }, '<button class="linkbtn" id="g-forgot" style="align-self:center">Lupa PIN</button>');
     $('#g-forgot').onclick = forgotPin;
   }
@@ -1127,7 +1171,7 @@
     $('#g-back').onclick = unlockScreen;
     $('#g-reset').onclick = async () => {
       const tk = $('#g-token2').value.trim(); const old = S.cfg.token; S.cfg.token = tk;
-      try { await api('ping'); store.set('cfg', S.cfg); setPinFlow(true); } catch (e) { S.cfg.token = old; toast(e.code === 'BAD_CODE' ? 'Kode rumah salah.' : e.message); }
+      try { await api('ping'); store.set('cfg', S.cfg); pinPass(); setPinFlow(true); } catch (e) { S.cfg.token = old; toast(e.code === 'BAD_CODE' ? 'Kode rumah salah.' : e.message); }
     };
   }
   function enterApp() {
@@ -1137,12 +1181,16 @@
     render(); sync();
   }
   let hiddenAt = 0;
+  const autoLockMin = () => Number(store.get('autolock', 2));
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { hiddenAt = Date.now(); return; }
-    if (S.unlocked && hiddenAt && Date.now() - hiddenAt > 5 * 60000) { lock(); return; }
+    if (document.hidden) { hiddenAt = Date.now(); document.body.classList.add('veil'); if (autoLockMin() === 0 && S.unlocked) lock(); return; }
+    document.body.classList.remove('veil');
+    if (S.unlocked && hiddenAt && Date.now() - hiddenAt > autoLockMin() * 60000) { lock(); return; }
     if (S.unlocked) sync();
   });
   window.addEventListener('online', () => { if (S.unlocked) sync(); });
+  window.addEventListener('pagehide', () => { document.body.classList.add('veil'); });
+  window.addEventListener('pageshow', () => { if (!document.hidden) document.body.classList.remove('veil'); });
 
   function boot() {
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

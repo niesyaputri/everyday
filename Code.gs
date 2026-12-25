@@ -1,13 +1,13 @@
 /**
  * ============================================================
- *  everyday. — Code.gs  (versi 1.2.1)
+ *  everyday. — Code.gs  (versi 1.3.0)
  *  Penghubung aplikasi everyday. dengan Google Sheet bersama.
  *
  *  Cara pasang singkat (lengkapnya ada di Panduan):
  *   1. Buat Google Sheet baru, lalu Ekstensi > Apps Script.
  *   2. Hapus isi Code.gs bawaan, tempel seluruh file ini.
  *   3. Ganti KODE_RUMAH di bawah dengan kode rahasia kalian
- *      (minimal 8 huruf atau angka). Kode ini diketik di kedua
+ *      (minimal 10 huruf dan angka, jangan nama atau tanggal lahir). Kode ini diketik di kedua
  *      HP saat pertama kali menyambungkan.
  *   4. Jalankan fungsi siapkanSheet sekali (izinkan aksesnya).
  *   5. Terapkan > Penerapan baru > Aplikasi web,
@@ -20,7 +20,7 @@
 
 const KODE_RUMAH = 'GANTI_DENGAN_KODE_RUMAH';
 const EMAIL_PENGINGAT = [];            // contoh: ['putri@contoh.com', 'fajar@contoh.com']
-const VERSI = '1.2.1';
+const VERSI = '1.3.0';
 
 // Nama tab di Sheet untuk setiap jenis data.
 const TABEL = {
@@ -45,8 +45,14 @@ function doPost(e) {
   try { body = JSON.parse(e.postData.contents || '{}'); }
   catch (err) { return jsonOut({ ok: false, error: 'BAD_JSON' }); }
   if (!KODE_RUMAH || KODE_RUMAH === 'GANTI_DENGAN_KODE_RUMAH') return jsonOut({ ok: false, error: 'NO_CODE', message: 'Kode rumah di Code.gs belum diganti.' });
-  if (String(body.token || '') !== KODE_RUMAH) {
-    Utilities.sleep(800);
+  if (String(KODE_RUMAH).length < 10) return jsonOut({ ok: false, error: 'NO_CODE', message: 'Kode rumah di Code.gs terlalu pendek. Pakai minimal 10 huruf dan angka.' });
+  // Kunci sementara kalau kode rumah salah berkali-kali (melindungi dari tebak-tebakan).
+  const cache = CacheService.getScriptCache();
+  const fails = Number(cache.get('gagal') || 0);
+  if (fails >= 10) return jsonOut({ ok: false, error: 'LOCKED', message: 'Terlalu banyak kode rumah salah. Coba lagi dalam 1 jam.' });
+  if (!sameText_(String(body.token || ''), KODE_RUMAH)) {
+    cache.put('gagal', String(fails + 1), 3600);
+    Utilities.sleep(1000);
     return jsonOut({ ok: false, error: 'BAD_CODE', message: 'Kode rumah salah.' });
   }
   const lock = LockService.getScriptLock();
@@ -62,13 +68,29 @@ function doPost(e) {
   }
 }
 
+function sameText_(a, b) {
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  return diff === 0;
+}
+
 /** Menyimpan perubahan dari HP, lalu mengirim balik semua data terbaru. */
 function sync_(rows) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const byTable = {};
-  rows.forEach(function (r) {
-    if (!r || !TABEL[r.table] || !r.row || !r.row.id) return;
-    (byTable[r.table] = byTable[r.table] || []).push(r.row);
+  if (!Array.isArray(rows)) rows = [];
+  rows.slice(0, 500).forEach(function (r) {
+    if (!r || !Object.prototype.hasOwnProperty.call(TABEL, r.table) || !r.row || typeof r.row !== 'object') return;
+    if (!/^[A-Za-z0-9_\-]{1,64}$/.test(String(r.row.id || ''))) return;
+    const clean = {};
+    Object.keys(r.row).slice(0, 40).forEach(function (k) {
+      if (!/^[A-Za-z][A-Za-z0-9_]{0,30}$/.test(k)) return;
+      let v = r.row[k];
+      if (typeof v === 'string' && v.length > 8000) v = v.slice(0, 8000);
+      if (v && typeof v === 'object' && JSON.stringify(v).length > 8000) return;
+      clean[k] = v;
+    });
+    (byTable[r.table] = byTable[r.table] || []).push(clean);
   });
   Object.keys(byTable).forEach(function (t) { upsert_(ss, t, byTable[t]); });
   const out = {};
