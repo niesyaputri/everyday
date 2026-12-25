@@ -1,6 +1,6 @@
 /**
  * ============================================================
- *  everyday. — Code.gs  (versi 1.5.0)
+ *  everyday. — Code.gs  (versi 1.6.0)
  *  Penghubung aplikasi everyday. dengan Google Sheet bersama.
  *
  *  Cara pasang singkat (lengkapnya ada di Panduan):
@@ -19,12 +19,13 @@
  *      perjalanan, tanggal penting, tagihan, dan perawatan rumah
  *      masuk ke kalender everyday. di Google Calendar setiap 15 menit,
  *      lengkap dengan pengingat yang muncul sebagai notifikasi di HP.
+ *      Fungsi ini juga membuat folder Drive everyday. Memories untuk foto.
  * ============================================================
  */
 
 const KODE_RUMAH = 'GANTI_DENGAN_KODE_RUMAH';
 const EMAIL_PENGINGAT = [];            // contoh: ['putri@contoh.com', 'fajar@contoh.com']
-const VERSI = '1.5.0';
+const VERSI = '1.6.0';
 // Nama kalender di Google Calendar untuk agenda everyday. Kosongkan ('') kalau tidak mau disambungkan.
 const KALENDER_GOOGLE = 'everyday.';
 
@@ -47,6 +48,9 @@ const TABEL = {
   exercise: 'Olahraga',
   habits: 'Kebiasaan',
   habitlog: 'Catatan Kebiasaan',
+  goals: 'Family Goals',
+  saves: 'Tabungan',
+  memories: 'Memories',
   settings: 'Pengaturan'
 };
 const KOLOM_DASAR = ['id', 'updatedAt', 'updatedBy', 'deleted'];
@@ -75,6 +79,8 @@ function doPost(e) {
     lock.waitLock(20000);
     if (body.action === 'ping') return jsonOut({ ok: true, version: VERSI });
     if (body.action === 'sync') return jsonOut(sync_(body.rows || []));
+    if (body.action === 'foto-unggah') return jsonOut(fotoUnggah_(body));
+    if (body.action === 'foto') return jsonOut(fotoAmbil_(body));
     return jsonOut({ ok: false, error: 'UNKNOWN_ACTION' });
   } catch (err) {
     return jsonOut({ ok: false, error: 'SERVER', message: String(err && err.message || err) });
@@ -272,6 +278,7 @@ function pasangSinkronKalender() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sinkronKalender') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('sinkronKalender').timeBased().everyMinutes(15).create();
   sinkronKalender();
+  try { Logger.log('Folder foto: ' + folderFoto_().getUrl()); } catch (e) { Logger.log('Folder foto belum bisa dibuat: ' + e); }
   Logger.log('Kalender ' + KALENDER_GOOGLE + ' tersambung. Bagikan kalender ini ke pasangan dari pengaturan Google Calendar.');
 }
 
@@ -399,4 +406,37 @@ function simpanPeta_(ss, map) {
   sh.clearContents();
   const rows = [['kunci', 'idAcara', 'seri', 'sidik']].concat(Object.keys(map).map(function (k) { return [k, map[k].ev, map[k].s, map[k].h]; }));
   sh.getRange(1, 1, rows.length, 4).setValues(rows);
+}
+
+/* ============ Foto memories di Google Drive ============ */
+
+function folderFoto_() {
+  const props = PropertiesService.getScriptProperties(); const id = props.getProperty('folderFoto');
+  if (id) { try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) {} }
+  const f = DriveApp.createFolder('everyday. Memories'); props.setProperty('folderFoto', f.getId()); return f;
+}
+
+function fotoUnggah_(b) {
+  const mime = String(b.mime || '');
+  const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[mime];
+  if (!ext) return { ok: false, error: 'BAD_FILE', message: 'Jenis file foto tidak didukung.' };
+  const data = String(b.data || '');
+  if (!data || data.length > 6000000) return { ok: false, error: 'BAD_FILE', message: 'Foto terlalu besar.' };
+  let bytes; try { bytes = Utilities.base64Decode(data); } catch (e) { return { ok: false, error: 'BAD_FILE', message: 'Foto tidak terbaca.' }; }
+  const name = 'memories-' + Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMdd-HHmmss') + '.' + ext;
+  const file = folderFoto_().createFile(Utilities.newBlob(bytes, mime, name));
+  return { ok: true, id: file.getId() };
+}
+
+/** Hanya foto di folder everyday. Memories yang bisa diambil. */
+function fotoAmbil_(b) {
+  const id = String(b.id || '');
+  if (!/^[A-Za-z0-9_\-]{8,80}$/.test(id)) return { ok: false, error: 'NOT_FOUND', message: 'Foto tidak ditemukan.' };
+  let file; try { file = DriveApp.getFileById(id); } catch (e) { return { ok: false, error: 'NOT_FOUND', message: 'Foto tidak ditemukan.' }; }
+  const folderId = folderFoto_().getId(); let inside = false; const ps = file.getParents();
+  while (ps.hasNext()) { if (ps.next().getId() === folderId) inside = true; }
+  if (!inside || file.isTrashed()) return { ok: false, error: 'NOT_FOUND', message: 'Foto tidak ditemukan.' };
+  const blob = file.getBlob(); const bytes = blob.getBytes();
+  if (bytes.length > 4000000) return { ok: false, error: 'BAD_FILE', message: 'Foto terlalu besar.' };
+  return { ok: true, mime: blob.getContentType(), data: Utilities.base64Encode(bytes) };
 }
