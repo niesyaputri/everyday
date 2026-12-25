@@ -1,6 +1,6 @@
 /**
  * ============================================================
- *  everyday. — Code.gs  (versi 1.2.0)
+ *  everyday. — Code.gs  (versi 1.2.1)
  *  Penghubung aplikasi everyday. dengan Google Sheet bersama.
  *
  *  Cara pasang singkat (lengkapnya ada di Panduan):
@@ -20,7 +20,7 @@
 
 const KODE_RUMAH = 'GANTI_DENGAN_KODE_RUMAH';
 const EMAIL_PENGINGAT = [];            // contoh: ['putri@contoh.com', 'fajar@contoh.com']
-const VERSI = '1.2.0';
+const VERSI = '1.2.1';
 
 // Nama tab di Sheet untuk setiap jenis data.
 const TABEL = {
