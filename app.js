@@ -1,6 +1,6 @@
 /**
  * ============================================================
- *  everyday. — app.js  (versi 1.4.0, The Foundation, jurnal makan, Planning Our Life)
+ *  everyday. — app.js  (versi 1.5.0, The Foundation, Planning Our Life, Living Well)
  *  Our Life, Our Plans, Our Journey.
  *  My Today, The Foundation (Our Finance, kalender bersama,
  *  to-do, tanggal penting, notes penting, akun).
@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.4.0';
+  const VERSION = '1.5.0';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -19,7 +19,7 @@
     set(k, v) { try { localStorage.setItem('ed_' + k, JSON.stringify(v)); } catch (e) { toast('Penyimpanan HP penuh.'); } },
     del(k) { localStorage.removeItem('ed_' + k); }
   };
-  const TABLES = ['tx', 'bills', 'specials', 'agenda', 'todos', 'dates', 'notes', 'meals', 'trips', 'itin', 'pack', 'maint', 'settings'];
+  const TABLES = ['tx', 'bills', 'specials', 'agenda', 'todos', 'dates', 'notes', 'meals', 'trips', 'itin', 'pack', 'maint', 'plan', 'grocery', 'exercise', 'habits', 'habitlog', 'settings'];
   const S = {
     cfg: store.get('cfg', null),          // { mode:'sheet'|'local', api, token, user, pinHash }
     data: Object.assign(emptyData(), store.get('data', null) || {}),
@@ -187,7 +187,7 @@
         });
         S.data[t] = Object.values(map);
       });
-      S.lastSync = nowIso(); S.syncErr = ''; store.set('lastSync', S.lastSync);
+      S.lastSync = nowIso(); S.syncErr = ''; store.set('lastSync', S.lastSync); store.set('calAt', res.calendarAt || '');
       persist();
       if (manual) toast('Data sudah sama dengan Sheet bersama.');
     } catch (e) {
@@ -327,6 +327,8 @@
     if (!ag.length && !imp.length) agh += '<div class="empty">Belum ada agenda hari ini.</div>';
     agh += '<div class="chips"><button class="chip" data-act="agenda-new" data-day="' + t + '">Tambah agenda</button>' + (ag.length ? shareBtn('share-day', 'Bagikan ke WhatsApp', ' data-day="' + t + '"', true) : '') + '</div>';
     h += '<div class="card glass">' + agh + '</div>';
+    const menu = list('plan').filter((x) => x.date === t);
+    if (menu.length) h += '<div class="card glass">' + h2('Menu hari ini', 'meal-planner', '<button data-act="liv-go" data-v="Meal planner">Lihat seminggu</button>') + PLAN_SLOTS.map((sl) => menu.filter((x) => x.slot === sl).map((x) => row(SLOT_ICON[sl], x.menu, sl, '', 'plan-open', ' data-id="' + x.id + '"')).join('')).join('') + '</div>';
     // to-do
     let td = h2('To-do berdua', 'todo', open.length + ' tersisa');
     open.sort(todoSort).slice(0, 5).forEach((x) => { td += todoRow(x); });
@@ -588,7 +590,7 @@
   function planNotice() {
     if (!S.cfg || S.cfg.mode !== 'sheet' || !store.get('oldSheet', false)) return '';
     const other = S.cfg.user === fam().A ? fam().B : fam().A;
-    return '<div class="notice">Rencana di Planning baru tersimpan di HP ini. Perbarui Code.gs di Sheet bersama ke versi 1.4.0, supaya ikut tersimpan di Sheet dan terlihat di HP ' + esc(other) + '.</div>';
+    return '<div class="notice">Sebagian catatan baru tersimpan di HP ini saja. Perbarui Code.gs di Sheet bersama ke versi 1.5.0, supaya ikut tersimpan di Sheet dan terlihat di HP ' + esc(other) + '.</div>';
   }
 
   VIEWS.planning = function () {
@@ -797,9 +799,9 @@
   function kcalTarget(w) { const r = setting('kcal', null); const v = r && r.targets && typeof r.targets === 'object' ? num(r.targets[w]) : 0; return v || (role(w) === 'B' ? 2200 : 1800); }
   function mealsOf(w, day) { return list('meals').filter((m) => m.who === w && m.date === day); }
   function kcalOf(w, day) { return Math.round(mealsOf(w, day).reduce((a, m) => a + num(m.kcal), 0)); }
-  VIEWS.living = function () {
+  function journalTab() {
     const day = S.mealDay || todayStr();
-    let h = head('Aspek 3', 'Living Well', 'Makan, olahraga, dan kebiasaan baik kita');
+    let h = '';
     h += '<div class="chips" style="justify-content:space-between;align-items:center"><button class="chip" data-act="meal-day" data-v="-1">‹ Sebelumnya</button><b style="font-size:15px">' + (day === todayStr() ? 'Hari ini' : fmtMid(day)) + '</b><button class="chip" data-act="meal-day" data-v="1"' + (day >= todayStr() ? ' disabled style="opacity:.4"' : '') + '>Berikutnya ›</button></div>';
     let mj = h2('Meal journal', 'meal-journal', '<button data-act="meal-new" data-day="' + day + '">Tambah</button>');
     mj += '<div class="grid2">' + [fam().A, fam().B].map((w) => {
@@ -817,9 +819,175 @@
     mj += '<div class="chips"><button class="chip" data-act="meal-new" data-day="' + day + '">Tambah makanan</button>' + (list('meals').some((m) => m.date === day) ? shareBtn('share-meals', 'Bagikan ke WhatsApp', ' data-day="' + day + '"', true) : '') + '</div>';
     mj += '<div class="muted">Kalori dihitung dari Everyday Food Master Database dan daftar hidangan WellBite, sebagai perkiraan. Target kalori bisa diubah di Pengaturan.</div>';
     h += '<div class="card glass">' + mj + '</div>';
-    h += '<div class="card glass">' + h2('Segera hadir') + [['meal-planner', 'Weekly meal planner', 'Menu seminggu, bisa dibagikan ke WhatsApp'], ['grocery', 'Grocery list', 'Belanja dari meal planner, tercatat ke Our Finance'], ['exercise', 'Exercise journal', 'Menit olahraga ' + fam().A + ' dan ' + fam().B], ['habit', 'Habit tracker', 'Kebiasaan baik setiap hari']].map((x) => row(x[0], x[1], x[2])).join('') + '</div>';
     return h;
   };
+  /* ============ LIVING WELL ============ */
+  const LIV_TABS = ['Jurnal makan', 'Meal planner', 'Belanja', 'Olahraga', 'Kebiasaan'];
+  const PLAN_SLOTS = ['Sarapan', 'Makan siang', 'Makan malam', 'Camilan'];
+  const GROC_CATS = [['Sayur dan buah', 'grocery'], ['Lauk', 'makan'], ['Bumbu dan bahan dapur', 'dapur'], ['Minuman dan camilan', 'meal-journal'], ['Kebutuhan rumah', 'rumah'], ['Lainnya', 'lainnya']];
+  const GROC_WORDS = {
+    'Lauk': /ayam|daging|sapi|kambing|ikan|udang|cumi|kerang|telur|tahu|tempe|bakso|sosis|nugget|kornet|teri|lele|tongkol|salmon|dori/,
+    'Sayur dan buah': /bayam|kangkung|wortel|kentang|tomat|timun|mentimun|brokoli|sawi|buncis|jagung|labu|terong|kol\b|kubis|selada|tauge|toge|jamur|pisang|apel|jeruk|mangga|semangka|pepaya|melon|anggur|alpukat|nanas|stroberi|buah|sayur|daun bawang|seledri|pakcoy|kacang panjang/,
+    'Bumbu dan bahan dapur': /bawang|cabai|cabe|garam|gula|merica|lada|kecap|saus|saos|minyak|santan|kunyit|jahe|lengkuas|serai|sereh|daun salam|daun jeruk|tepung|beras|mi\b|mie|bihun|pasta|kaldu|penyedap|ketumbar|kemiri|terasi|margarin|mentega|cuka/,
+    'Minuman dan camilan': /susu|kopi|teh|jus|sirup|roti|biskuit|keju|yogurt|yoghurt|sereal|camilan|keripik|cokelat|coklat|air mineral|madu/,
+    'Kebutuhan rumah': /sabun|sampo|shampo|pasta gigi|sikat|tisu|tissue|deterjen|pewangi|pembersih|popok|pembalut|kantong sampah|plastik|baterai|lampu/
+  };
+  function grocGuess(s) { s = String(s || '').toLowerCase(); for (const k in GROC_WORDS) if (GROC_WORDS[k].test(s)) return k; return 'Lainnya'; }
+  const grocIcon = (c) => (GROC_CATS.find((x) => x[0] === c) || GROC_CATS[5])[1];
+  const EX_KINDS = ['Jalan kaki', 'Lari', 'Bersepeda', 'Renang', 'Senam', 'Yoga', 'Gym', 'Badminton', 'Sepak bola', 'Lainnya'];
+  const HABIT_SAMPLES = ['Minum 8 gelas air', 'Tidur sebelum jam 10 malam', 'Membaca 15 menit', 'Jalan kaki 30 menit', 'Tanpa gawai sebelum tidur'];
+  const mondayOf = (s) => addDays(s, -((toDate(s).getDay() + 6) % 7));
+  function weekLabel(mon) { const e = addDays(mon, 6); const a = toDate(mon), b = toDate(e); return a.getMonth() === b.getMonth() ? a.getDate() + ' sampai ' + b.getDate() + ' ' + BULAN[b.getMonth()] : a.getDate() + ' ' + BULAN[a.getMonth()] + ' sampai ' + b.getDate() + ' ' + BULAN[b.getMonth()]; }
+  const people = () => [fam().A, fam().B].concat(fam().kids);
+  function exTarget(w) { const r = setting('exercise', null); const v = r && r.targets && typeof r.targets === 'object' ? num(r.targets[w]) : 0; return v || 150; }
+  const exWeek = (w, mon) => list('exercise').filter((x) => x.who === w && x.date >= mon && x.date <= addDays(mon, 6)).reduce((a, x) => a + num(x.minutes), 0);
+  const logId = (h, d, w) => 'L' + h + '_' + d.replace(/-/g, '') + '_' + window.AKHash.sha256(String(w)).slice(0, 8);
+  const habitDone = (h, d, w) => { const l = byId('habitlog', logId(h.id, d, w)); return !!(l && !l.deleted && l.done); };
+  function streak(h, w) { let d = todayStr(); if (!habitDone(h, d, w)) d = addDays(d, -1); let n = 0; while (n < 400 && habitDone(h, d, w)) { n++; d = addDays(d, -1); } return n; }
+  const planOf = (d, sl) => list('plan').filter((x) => x.date === d && (!sl || x.slot === sl));
+
+  VIEWS.living = function () {
+    const tab = LIV_TABS.indexOf(S.livTab) >= 0 ? S.livTab : 'Jurnal makan';
+    let h = head('Aspek 3', 'Living Well', 'Makan, olahraga, dan kebiasaan baik kita') + planNotice();
+    h += chips(LIV_TABS, tab, 'liv-tab');
+    h += tab === 'Meal planner' ? planTab() : tab === 'Belanja' ? groceryTab() : tab === 'Olahraga' ? exerciseTab() : tab === 'Kebiasaan' ? habitTab() : journalTab();
+    return h;
+  };
+
+  // ---------- Weekly meal planner
+  function planTab() {
+    const t = todayStr(); const mon = S.planWeek || mondayOf(t);
+    let h = '<div class="chips" style="justify-content:space-between;align-items:center"><button class="chip" data-act="plan-week" data-v="-7">‹ Sebelumnya</button><b style="font-size:15px">' + esc(weekLabel(mon)) + '</b><button class="chip" data-act="plan-week" data-v="7">Berikutnya ›</button></div>';
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(mon, i); const items = planOf(d);
+      let c = h2(fmtMid(d) + (d === t ? ', hari ini' : ''), i === 0 ? 'meal-planner' : '', '<button data-act="plan-new" data-day="' + d + '">Tambah</button>');
+      PLAN_SLOTS.forEach((sl) => planOf(d, sl).forEach((x) => { c += row(SLOT_ICON[sl], x.menu, [sl, x.bahan ? 'Bahan: ' + x.bahan : '', x.note].filter(Boolean).join(' · '), '', 'plan-open', ' data-id="' + x.id + '"'); }));
+      if (!items.length) c += '<div class="chips">' + ['Sarapan', 'Makan siang', 'Makan malam'].map((sl) => '<button class="chip" data-act="plan-new" data-day="' + d + '" data-slot="' + sl + '">' + sl + '</button>').join('') + '</div>';
+      h += '<div class="card glass' + (d === t ? '' : '') + '">' + c + '</div>';
+    }
+    const has = list('plan').some((x) => x.date >= mon && x.date <= addDays(mon, 6));
+    h += '<div class="chips" style="justify-content:center"><button class="chip" data-act="plan-copy">Salin menu minggu sebelumnya</button>' + (has ? '<button class="chip" data-act="plan-to-grocery">Bahan ke daftar belanja</button>' + shareBtn('share-plan', 'Bagikan ke WhatsApp', '', true) : '') + '</div>';
+    h += '<div class="muted" style="text-align:center">Isi bahan di setiap menu, lalu kirim ke daftar belanja dengan satu ketukan.</div>';
+    return h;
+  }
+  function planForm(x, day, slot) {
+    const isNew = !x; const mon = mondayOf(x ? x.date : day || todayStr());
+    x = x || { id: uid('W'), date: day || todayStr(), slot: slot || 'Makan malam', menu: '', bahan: '', note: '' };
+    const days = []; for (let i = 0; i < 7; i++) { const d = addDays(mon, i); days.push([d, fmtMid(d)]); }
+    const body = field('Menu', inp('menu', x.menu, 'text', 'Contoh: sop ayam dan perkedel')) + field('Waktu makan', pickHtml('slot', PLAN_SLOTS, x.slot)) +
+      field('Hari', sel('date', days, x.date)) + field('Bahan yang perlu dibeli', area('bahan', x.bahan, 'Contoh: ayam, wortel, kentang, seledri')) +
+      '<div class="muted">Pisahkan bahan dengan koma. Bahan bisa dikirim ke daftar belanja dari halaman Meal planner.</div>' + field('Catatan', inp('note', x.note, 'text', 'Contoh: masak sore')) +
+      '<button class="btn" data-act="plan-save">Simpan</button>' + (!isNew ? '<div class="btns"><button class="btn ghost" data-act="plan-eat">Catat ke jurnal makan</button><button class="btn danger" data-act="plan-del">Hapus</button></div>' : '');
+    openSheet(isNew ? 'Tambah menu' : 'Ubah menu', body, (r) => { if (isNew) setTimeout(() => { const el = $('[name="menu"]', r); if (el) el.focus(); }, 200); });
+    S.formPlan = x;
+  }
+  function planText(mon) {
+    const L = ['*Menu ' + weekLabel(mon) + '*'];
+    for (let i = 0; i < 7; i++) { const d = addDays(mon, i); const its = planOf(d); if (!its.length) continue; L.push('', '*' + fmtMid(d) + '*'); PLAN_SLOTS.forEach((sl) => planOf(d, sl).forEach((x) => L.push('• ' + sl + ': ' + x.menu))); }
+    return L.join('\n') + '\n\nDari everyday.';
+  }
+
+  // ---------- Grocery list
+  function groceryTab() {
+    const items = list('grocery').filter((x) => !x.bought); const inCart = items.filter((x) => x.done).length;
+    let c = h2('Daftar belanja', 'grocery', inCart + ' dari ' + items.length + ' sudah dibeli');
+    GROC_CATS.forEach((g) => {
+      const its = items.filter((x) => (GROC_CATS.some((k) => k[0] === x.cat) ? x.cat : 'Lainnya') === g[0]).sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || String(a.item).localeCompare(String(b.item)));
+      if (!its.length) return;
+      c += '<div class="muted" style="font-weight:700;margin-top:4px">' + esc(g[0]) + '</div>';
+      its.forEach((x) => { c += '<div class="row"><button class="check' + (x.done ? ' done' : '') + '" data-act="grocery-toggle" data-id="' + x.id + '" aria-label="' + (x.done ? 'Tandai belum dibeli' : 'Tandai sudah dibeli') + '">' + (x.done ? CHECK : '') + '</button><button class="t" data-act="grocery-open" data-id="' + x.id + '" style="text-align:left"><b class="' + (x.done ? 'strike' : '') + '">' + esc(x.item) + '</b>' + (x.qty ? '<small>' + esc(x.qty) + '</small>' : '') + '</button></div>'; });
+    });
+    if (!items.length) c += '<div class="empty">Daftar belanja kosong. Tambah barang, atau ambil bahan dari meal planner.</div>';
+    c += '<div class="chips"><button class="chip" data-act="grocery-new">Tambah barang</button><button class="chip" data-act="plan-to-grocery">Bahan dari meal planner</button>' + (items.length ? shareBtn('share-grocery', 'Bagikan ke WhatsApp', '', true) : '') + '</div>';
+    if (inCart) c += '<button class="btn" data-act="grocery-checkout">Selesai belanja dan catat pengeluaran</button>';
+    let hi = '';
+    const past = list('tx').filter((x) => x.source === 'Belanja').sort((a, b) => String(b.date + b.updatedAt).localeCompare(String(a.date + a.updatedAt))).slice(0, 5);
+    if (past.length) hi = '<div class="card glass">' + h2('Belanja terakhir', 'laporan') + past.map((x) => row('dapur', x.note || 'Belanja', [fmtMid(x.date), x.who, x.wallet].filter(Boolean).join(' · '), '-' + money(x.amount), 'tx-open', ' data-id="' + x.id + '"')).join('') + '</div>';
+    return '<div class="card glass">' + c + '</div>' + hi;
+  }
+  function groceryForm(x) {
+    const isNew = !x; x = x || { id: '', item: '', qty: '', cat: '', done: false };
+    const body = field(isNew ? 'Barang' : 'Nama barang', isNew ? area('item', '', 'Contoh: telur, bayam, minyak goreng') : inp('item', x.item)) +
+      (isNew ? '<div class="muted">Pisahkan dengan koma atau baris baru untuk menambah beberapa barang sekaligus.</div>' : '') +
+      field('Jumlah', inp('qty', x.qty, 'text', 'Contoh: 1 kilogram, 2 ikat')) +
+      field('Kelompok', sel('cat', [['', 'Pilih otomatis']].concat(GROC_CATS.map((g) => g[0])), x.cat)) +
+      '<button class="btn" data-act="grocery-save">Simpan</button>' + (!isNew ? '<button class="btn danger" data-act="grocery-del">Hapus</button>' : '');
+    openSheet(isNew ? 'Tambah ke daftar belanja' : 'Ubah barang', body, (r) => { if (isNew) setTimeout(() => { const el = $('[name="item"]', r); if (el) el.focus(); }, 200); });
+    S.formGroc = x;
+  }
+  function addGroceries(names, qty, cat) {
+    const open = list('grocery').filter((x) => !x.bought).map((x) => String(x.item).toLowerCase());
+    let n = 0;
+    names.forEach((nm, i) => { const k = nm.toLowerCase(); if (open.indexOf(k) >= 0) return; open.push(k); save('grocery', { id: uid('B') + i, item: nm, qty: names.length === 1 ? qty || '' : '', cat: cat || grocGuess(nm), done: false, bought: '', createdAt: nowIso() }); n++; });
+    return n;
+  }
+  function checkoutForm() {
+    const its = list('grocery').filter((x) => !x.bought && x.done);
+    const body = '<div class="notice indigo">' + its.length + ' barang yang sudah dicentang dipindah ke riwayat belanja. Barang yang belum dicentang tetap di daftar.</div>' +
+      '<div class="card glass" style="text-align:center"><div class="f"><label>Total belanja</label><input class="amount" name="amount" inputmode="numeric" placeholder="Rp0"></div></div>' +
+      field('Toko', inp('store', '', 'text', 'Contoh: pasar, supermarket, aplikasi belanja')) + field('Dibayar oleh', pickHtml('who', WHO(), S.cfg.user)) +
+      '<div class="f2">' + field('Tanggal', inp('date', todayStr(), 'date')) + field('Dompet', sel('wallet', WALLETS(), 'Rekening bersama')) + '</div>' +
+      '<div class="muted">Tercatat di Our Finance dengan kategori Dapur. Kosongkan total kalau tidak mau mencatat pengeluaran.</div>' +
+      '<button class="btn" data-act="grocery-checkout-save">Simpan</button>';
+    openSheet('Selesai belanja', body, (r) => { moneyInput(r, 'amount'); });
+  }
+
+  // ---------- Exercise journal
+  function exerciseTab() {
+    const t = todayStr(); const mon = mondayOf(t);
+    let c = h2('Olahraga minggu ini', 'exercise', esc(weekLabel(mon)));
+    const who = [fam().A, fam().B].concat(fam().kids.filter((k) => exWeek(k, mon) > 0));
+    who.forEach((w) => { const m = exWeek(w, mon); const tg = exTarget(w); c += bar(w, m + ' dari ' + tg + ' menit', m / tg * 100, role(w) === 'A' ? 'pink' : role(w) === 'B' ? 'blue' : ''); });
+    c += '<div class="muted">Saran umum untuk orang dewasa: 150 menit aktivitas fisik sedang setiap minggu. Target bisa diubah.</div>';
+    c += '<div class="chips"><button class="chip" data-act="ex-new">Catat olahraga</button><button class="chip" data-act="ex-target">Ubah target</button>' + shareBtn('share-ex', 'Bagikan ke WhatsApp', '', true) + '</div>';
+    const recent = list('exercise').filter((x) => x.date >= addDays(t, -20)).sort((a, b) => String(b.date + b.updatedAt).localeCompare(String(a.date + a.updatedAt)));
+    let l = h2('Catatan olahraga', 'laporan', '3 minggu terakhir'); let last = '';
+    recent.forEach((x) => { if (x.date !== last) { l += '<div class="muted" style="font-weight:700;margin-top:4px">' + fmtMid(x.date) + '</div>'; last = x.date; } l += row('exercise', x.kind + ', ' + num(x.minutes) + ' menit', [x.who, x.note].filter(Boolean).join(' · '), '', 'ex-open', ' data-id="' + x.id + '"'); });
+    if (!recent.length) l += '<div class="empty">Belum ada catatan olahraga.</div>';
+    return '<div class="card glass">' + c + '</div><div class="card glass">' + l + '</div>';
+  }
+  function exForm(x) {
+    const isNew = !x; x = x || { id: '', who: S.cfg.user, kind: 'Jalan kaki', minutes: 30, date: todayStr(), note: '' };
+    const body = (isNew ? field('Siapa', pickHtml('who', people(), [x.who], true)) : field('Siapa', '<div class="pick"><button type="button" class="on ' + role(x.who) + '">' + esc(x.who) + '</button></div>')) +
+      field('Jenis olahraga', pickHtml('kind', EX_KINDS, x.kind)) +
+      '<div class="f2">' + field('Durasi dalam menit', inp('minutes', x.minutes, 'text', '30', ' inputmode="numeric"')) + field('Tanggal', inp('date', x.date, 'date')) + '</div>' +
+      '<div class="chips">' + [15, 30, 45, 60].map((m) => '<button class="chip" data-act="ex-min" data-v="' + m + '">' + m + ' menit</button>').join('') + '</div>' +
+      field('Catatan', inp('note', x.note, 'text', 'Contoh: keliling kompleks bersama anak-anak')) +
+      '<button class="btn" data-act="ex-save">Simpan</button>' + (!isNew ? '<button class="btn danger" data-act="ex-del">Hapus</button>' : '');
+    openSheet(isNew ? 'Catat olahraga' : 'Ubah catatan olahraga', body);
+    S.formEx = x;
+  }
+
+  // ---------- Habit tracker
+  function habitTab() {
+    const t = todayStr(); const hs = list('habits').sort((a, b) => String(a.createdAt || a.updatedAt).localeCompare(String(b.createdAt || b.updatedAt)));
+    let total = 0, done = 0;
+    let c = '';
+    hs.forEach((hb) => {
+      const ws = (Array.isArray(hb.who) && hb.who.length ? hb.who : [S.cfg.user]);
+      ws.forEach((w) => {
+        total++; const ok = habitDone(hb, t, w); if (ok) done++;
+        let dots = ''; for (let i = 6; i >= 0; i--) { const d = addDays(t, -i); dots += '<i title="' + esc(fmtMid(d)) + '" style="width:9px;height:9px;border-radius:50%;display:inline-block;background:' + (habitDone(hb, d, w) ? (COLOR[role(w)] || COLOR.Both) : 'rgba(91,99,230,.15)') + '"></i>'; }
+        const s = streak(hb, w);
+        c += '<div class="row"><button class="check' + (ok ? ' done' : '') + '" data-act="habit-toggle" data-id="' + hb.id + '" data-w="' + esc(w) + '" aria-label="' + (ok ? 'Tandai belum' : 'Tandai selesai') + '">' + (ok ? CHECK : '') + '</button><button class="t" data-act="habit-open" data-id="' + hb.id + '" style="text-align:left"><b>' + esc(hb.name) + '</b><small>' + esc(w + (s ? ' · ' + s + ' hari berturut-turut' : '')) + '</small><span style="display:flex;gap:4px;margin-top:4px">' + dots + '</span></button>' + who(w) + '</div>';
+      });
+    });
+    let head2 = h2('Kebiasaan hari ini', 'habit', total ? done + ' dari ' + total : '');
+    if (total) head2 += '<div class="bar"><div class="tr"><i style="width:' + Math.round(done / total * 100) + '%"></i></div></div>';
+    if (!hs.length) c += '<div class="empty">Pilih kebiasaan baik yang ingin dijaga bersama, lalu centang setiap hari.</div>';
+    const have = hs.map((x) => String(x.name).toLowerCase()); const sam = HABIT_SAMPLES.filter((x) => have.indexOf(x.toLowerCase()) < 0);
+    c += (sam.length ? '<div class="chips">' + sam.map((x, i) => '<button class="chip" data-act="habit-sample" data-v="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>' : '') +
+      '<div class="chips"><button class="chip" data-act="habit-new">Tambah kebiasaan</button></div><div class="muted">Titik berwarna menunjukkan 7 hari terakhir.</div>';
+    return '<div class="card glass">' + head2 + c + '</div>';
+  }
+  function habitForm(hb, name) {
+    const isNew = !hb; hb = hb || { id: uid('H'), name: name || '', who: [fam().A, fam().B], createdAt: nowIso() };
+    const body = field('Kebiasaan', inp('name', hb.name, 'text', 'Contoh: minum 8 gelas air')) + field('Untuk siapa', pickHtml('who', people(), hb.who || [], true)) +
+      '<div class="muted">Setiap orang mencentang kebiasaannya sendiri. Kebiasaan anak bisa dicentang oleh orang tua.</div>' +
+      '<button class="btn" data-act="habit-save">Simpan</button>' + (!isNew ? '<button class="btn danger" data-act="habit-del">Hapus</button>' : '');
+    openSheet(isNew ? 'Tambah kebiasaan' : 'Ubah kebiasaan', body);
+    S.formHabit = hb;
+  }
   VIEWS.story = () => soon(4, 'Creating Our Story', 'Impian, memories, dan cerita kita', 'aspek-story', [['family-goals', 'Family goals', 'Termasuk tabungan anak, opsional'], ['kenangan', 'Memories', 'Foto di folder Drive bersama'], ['jurnal-pribadi', 'Jurnal pribadi', 'Terkunci, hanya di HP masing-masing'], ['smart-assistant', 'Smart assistant', 'Saran dari data kita'], ['annual-review', 'Annual life review', 'Rangkuman tahun kita setiap 31 Desember']]);
 
   /* ============ 8. PANEL BAWAH (FORM) ============ */
@@ -1178,7 +1346,7 @@
     const c = S.cfg; const lim = catLimits();
     const body = '<div class="card glass">' + h2('Kamu', 'profil') + '<div class="parsed"><span>Masuk sebagai</span><span>' + esc(c.user) + '</span></div>' +
       '<div class="parsed"><span>Data</span><span>' + (c.mode === 'sheet' ? 'Sheet bersama' : 'HP ini saja') + '</span></div>' +
-      (c.mode === 'sheet' ? '<div class="parsed"><span>Terakhir sinkron</span><span>' + (S.lastSync ? fmtShort(S.lastSync.slice(0, 10)) + ', ' + new Date(S.lastSync).toTimeString().slice(0, 5).replace(':', '.') : 'Belum') + '</span></div>' + (S.syncErr ? '<div class="notice">' + esc(S.syncErr) + '</div>' : '') + (S.queue.length ? '<div class="muted">' + S.queue.length + ' perubahan menunggu dikirim.</div>' : '') + '<button class="chip" data-act="sync-now" style="align-self:flex-start">Sinkron sekarang</button>' : '') +
+      (c.mode === 'sheet' ? '<div class="parsed"><span>Terakhir sinkron</span><span>' + (S.lastSync ? fmtShort(S.lastSync.slice(0, 10)) + ', ' + new Date(S.lastSync).toTimeString().slice(0, 5).replace(':', '.') : 'Belum') + '</span></div>' + (S.syncErr ? '<div class="notice">' + esc(S.syncErr) + '</div>' : '') + (S.queue.length ? '<div class="muted">' + S.queue.length + ' perubahan menunggu dikirim.</div>' : '') + '<button class="chip" data-act="sync-now" style="align-self:flex-start">Sinkron sekarang</button>' + '<div class="parsed"><span>Google Calendar</span><span>' + (store.get('calAt', '') ? 'Tersambung, ' + fmtShort(String(store.get('calAt')).slice(0, 10)) + ' ' + String(store.get('calAt')).slice(11, 16).replace(':', '.') : 'Belum disambungkan') + '</span></div><div class="muted">Agenda, perjalanan, tanggal penting, tagihan, dan perawatan rumah dikirim ke kalender everyday. di Google Calendar, lengkap dengan pengingat yang muncul sebagai notifikasi di HP.</div>' : '') +
       '<button class="switch" data-act="toggle-hide" style="width:100%">Sembunyikan angka<span class="tog' + (S.hide ? ' on' : '') + '"></span></button></div>' +
       '<div class="card glass">' + h2('Keluarga', 'berdua') + '<div class="parsed"><span>Pink</span><span>' + esc(fam().A) + '</span></div><div class="parsed"><span>Biru</span><span>' + esc(fam().B) + '</span></div>' + field('Nama anak', inp('kids', fam().kids.join(', '), 'text', 'Pisahkan dengan koma')) + '<button class="btn ghost" data-act="kids-save">Simpan nama anak</button></div>' +
       '<div class="card glass">' + h2('Anggaran bulanan', 'tunai') + field('Total anggaran pengeluaran per bulan', inp('budget', budget() ? budget().toLocaleString('id-ID') : '', 'text', 'Rp0', ' inputmode="numeric"')) +
@@ -1197,7 +1365,7 @@
     openSheet('Pengaturan', body, (r) => { const al = $('[name="autolock"]', r); if (al) al.addEventListener('change', () => { store.set('autolock', Number(al.value)); toast('Kunci otomatis diubah.'); }); moneyInput(r, 'budget'); $$('[data-lim]', r).forEach((el) => el.addEventListener('input', () => { const n = num(el.value); el.value = n ? n.toLocaleString('id-ID') : ''; })); });
   }
   function fabMenu() {
-    const items = [['tx-new', 'todo', 'Catat pengeluaran'], ['paste-text', 'ngobrol', 'Paste teks'], ['paste-photo', 'ewallet', 'Foto invoice'], ['agenda-new', 'kalender-bersama', 'Tambah agenda'], ['todo-new', 'todo', 'Tambah to-do'], ['meal-new', 'meal-journal', 'Catat makan'], ['date-new', 'agenda-keluarga', 'Tanggal penting'], ['note-new', 'rekening', 'Tambah notes'], ['trip-new', 'travel', 'Rencana perjalanan'], ['maint-new', 'home-maintenance', 'Perawatan rumah']];
+    const items = [['tx-new', 'todo', 'Catat pengeluaran'], ['paste-text', 'ngobrol', 'Paste teks'], ['paste-photo', 'ewallet', 'Foto invoice'], ['agenda-new', 'kalender-bersama', 'Tambah agenda'], ['todo-new', 'todo', 'Tambah to-do'], ['meal-new', 'meal-journal', 'Catat makan'], ['date-new', 'agenda-keluarga', 'Tanggal penting'], ['note-new', 'rekening', 'Tambah notes'], ['trip-new', 'travel', 'Rencana perjalanan'], ['maint-new', 'home-maintenance', 'Perawatan rumah'], ['plan-new', 'meal-planner', 'Menu minggu ini'], ['grocery-new', 'grocery', 'Daftar belanja'], ['ex-new', 'exercise', 'Catat olahraga']];
     openSheet('Catat cepat', '<div class="grid3">' + items.map((x) => '<button class="quick glass" data-act="' + x[0] + '">' + icon(x[1], 44) + esc(x[2]) + '</button>').join('') + '</div>');
   }
 
@@ -1386,6 +1554,88 @@
     save('maint', Object.assign({}, m, { last: d, next: nx, cost: amount || m.cost })); closeSheet();
     toast(m.name + ' selesai. Berikutnya ' + fmtMid(nx) + '.');
   };
+  // living well
+  A['liv-tab'] = (el) => { S.livTab = el.dataset.v; render(); };
+  A['liv-go'] = (el) => { S.livTab = el.dataset.v; location.hash = '#living'; render(); };
+  A['plan-week'] = (el) => { S.planWeek = addDays(S.planWeek || mondayOf(todayStr()), Number(el.dataset.v)); render(); };
+  A['plan-new'] = (el) => planForm(null, el && el.dataset.day || (S.planWeek && S.planWeek > todayStr() ? S.planWeek : todayStr()), el && el.dataset.slot);
+  A['plan-open'] = (el) => { const x = byId('plan', el.dataset.id); if (x) planForm(x); };
+  A['plan-save'] = () => {
+    const r = $('#sheet'); const x = Object.assign({}, S.formPlan, { menu: formVal(r, 'menu'), slot: pickVal(r, 'slot') || 'Makan malam', date: formVal(r, 'date'), bahan: formVal(r, 'bahan'), note: formVal(r, 'note') });
+    if (!x.menu) { toast('Isi menunya dulu.'); return; }
+    save('plan', x); S.planWeek = mondayOf(x.date); closeSheet(); toast('Menu ' + x.menu + ' tersimpan.');
+  };
+  A['plan-del'] = () => { removeRow('plan', S.formPlan.id); closeSheet(); };
+  A['plan-eat'] = () => {
+    const x = S.formPlan; closeSheet(); mealForm(null, x.date <= todayStr() ? x.date : todayStr());
+    const r = $('#sheet'); $$('[data-pick="slot"] button', r).forEach((b) => b.classList.toggle('on', b.dataset.v === x.slot));
+    const q = $('[name="q"]', r); if (q) { q.value = x.menu.split(/ dan |,/)[0].trim(); q.dispatchEvent(new Event('input', { bubbles: true })); }
+    const cn = $('[name="cname"]', r); if (cn) cn.value = x.menu;
+    toast('Pilih makanan yang paling cocok, atau isi kalorinya sendiri.');
+  };
+  A['plan-copy'] = () => {
+    const mon = S.planWeek || mondayOf(todayStr()); let n = 0;
+    list('plan').filter((x) => x.date >= addDays(mon, -7) && x.date < mon).forEach((x, i) => {
+      const d = addDays(x.date, 7); if (planOf(d, x.slot).some((y) => y.menu === x.menu)) return;
+      save('plan', { id: uid('W') + i, date: d, slot: x.slot, menu: x.menu, bahan: x.bahan || '', note: x.note || '' }); n++;
+    });
+    toast(n ? n + ' menu disalin dari minggu sebelumnya.' : 'Tidak ada menu baru untuk disalin.');
+  };
+  A['plan-to-grocery'] = () => {
+    const mon = S.planWeek || mondayOf(todayStr()); const names = [];
+    list('plan').filter((x) => x.date >= mon && x.date <= addDays(mon, 6)).forEach((x) => String(x.bahan || '').split(/[,\n]/).forEach((b) => { b = b.trim(); if (b && !names.some((n) => n.toLowerCase() === b.toLowerCase())) names.push(b); }));
+    if (!names.length) { toast('Belum ada bahan di menu ' + weekLabel(mon) + '.'); return; }
+    const n = addGroceries(names.slice(0, 80)); S.livTab = 'Belanja'; render();
+    toast(n ? n + ' bahan masuk ke daftar belanja.' : 'Semua bahan sudah ada di daftar belanja.');
+  };
+  A['share-plan'] = () => wa(planText(S.planWeek || mondayOf(todayStr())));
+  A['grocery-new'] = () => groceryForm();
+  A['grocery-open'] = (el) => { const x = byId('grocery', el.dataset.id); if (x) groceryForm(x); };
+  A['grocery-toggle'] = (el) => { const x = byId('grocery', el.dataset.id); if (x) save('grocery', Object.assign({}, x, { done: !x.done })); };
+  A['grocery-save'] = () => {
+    const r = $('#sheet'); const f = S.formGroc; const cat = formVal(r, 'cat'); const qty = formVal(r, 'qty');
+    if (f.id) { const item = formVal(r, 'item'); if (!item) { toast('Isi nama barangnya dulu.'); return; } save('grocery', Object.assign({}, f, { item: item, qty: qty, cat: cat || grocGuess(item) })); closeSheet(); return; }
+    const names = formVal(r, 'item').split(/[,\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 60);
+    if (!names.length) { toast('Isi nama barangnya dulu.'); return; }
+    const n = addGroceries(names, qty, cat); closeSheet(); toast(n ? n + ' barang masuk ke daftar belanja.' : 'Barangnya sudah ada di daftar.');
+  };
+  A['grocery-del'] = () => { removeRow('grocery', S.formGroc.id); closeSheet(); };
+  A['grocery-checkout'] = checkoutForm;
+  A['grocery-checkout-save'] = () => {
+    const r = $('#sheet'); const amount = num(formVal(r, 'amount')); const d = formVal(r, 'date') || todayStr(); const its = list('grocery').filter((x) => !x.bought && x.done);
+    if (amount) save('tx', { id: uid('T'), amount: amount, cat: 'Dapur', who: pickVal(r, 'who') || S.cfg.user, wallet: formVal(r, 'wallet'), date: d, note: 'Belanja' + (formVal(r, 'store') ? ' di ' + formVal(r, 'store') : ' dapur'), special: '', source: 'Belanja', items: its.map((x) => x.item).join(', ').slice(0, 900) });
+    its.forEach((x) => save('grocery', Object.assign({}, x, { bought: d })));
+    closeSheet(); toast(amount ? 'Belanja ' + rupiah(amount) + ' tercatat di Our Finance.' : its.length + ' barang dipindah ke riwayat.');
+  };
+  A['share-grocery'] = () => {
+    const its = list('grocery').filter((x) => !x.bought && !x.done); const L = ['*Daftar belanja*'];
+    GROC_CATS.forEach((g) => { const a = its.filter((x) => (x.cat || 'Lainnya') === g[0]); if (!a.length) return; L.push('', '*' + g[0] + '*'); a.forEach((x) => L.push('• ' + x.item + (x.qty ? ', ' + x.qty : ''))); });
+    if (L.length === 1) L.push('Semua barang sudah dibeli.');
+    wa(L.join('\n') + '\n\nDari everyday.');
+  };
+  A['ex-new'] = () => exForm();
+  A['ex-open'] = (el) => { const x = byId('exercise', el.dataset.id); if (x) exForm(x); };
+  A['ex-min'] = (el) => { const i = $('#sheet [name="minutes"]'); if (i) i.value = el.dataset.v; };
+  A['ex-save'] = () => {
+    const r = $('#sheet'); const f = S.formEx; const base = { kind: pickVal(r, 'kind') || 'Lainnya', minutes: num(formVal(r, 'minutes')), date: formVal(r, 'date') || todayStr(), note: formVal(r, 'note') };
+    if (!base.minutes || base.minutes > 1440) { toast('Isi durasinya dalam menit.'); return; }
+    if (f.id) save('exercise', Object.assign({}, f, base));
+    else { const ws = pickVal(r, 'who'); (ws.length ? ws : [S.cfg.user]).forEach((w, i) => save('exercise', Object.assign({ id: uid('E') + i, who: w }, base))); }
+    closeSheet(); toast(base.kind + ' ' + base.minutes + ' menit tercatat.');
+  };
+  A['ex-del'] = () => { removeRow('exercise', S.formEx.id); closeSheet(); };
+  A['ex-target'] = () => {
+    const body = '<div class="f2">' + field(fam().A, inp('exA', exTarget(fam().A), 'text', '150', ' inputmode="numeric"')) + field(fam().B, inp('exB', exTarget(fam().B), 'text', '150', ' inputmode="numeric"')) + '</div><div class="muted">Menit olahraga per minggu.</div><button class="btn" data-act="ex-target-save">Simpan</button>';
+    openSheet('Target olahraga mingguan', body);
+  };
+  A['ex-target-save'] = () => { const r = $('#sheet'); const t2 = {}; t2[fam().A] = num(formVal(r, 'exA')) || 150; t2[fam().B] = num(formVal(r, 'exB')) || 150; save('settings', { id: 'exercise', targets: t2 }); closeSheet(); toast('Target olahraga tersimpan.'); };
+  A['share-ex'] = () => { const mon = mondayOf(todayStr()); const L = ['*Olahraga ' + weekLabel(mon) + '*']; [fam().A, fam().B].concat(fam().kids).forEach((w) => { const m = exWeek(w, mon); if (m || role(w) !== 'K') L.push('• ' + w + ': ' + m + ' menit' + (role(w) !== 'K' ? ' dari target ' + exTarget(w) : '')); }); wa(L.join('\n') + '\n\nDari everyday.'); };
+  A['habit-new'] = () => habitForm();
+  A['habit-sample'] = (el) => habitForm(null, el.dataset.v);
+  A['habit-open'] = (el) => { const x = byId('habits', el.dataset.id); if (x) habitForm(x); };
+  A['habit-save'] = () => { const r = $('#sheet'); const hb = Object.assign({}, S.formHabit, { name: formVal(r, 'name'), who: pickVal(r, 'who') }); if (!hb.name) { toast('Isi kebiasaannya dulu.'); return; } if (!hb.who.length) hb.who = [S.cfg.user]; save('habits', hb); closeSheet(); toast(hb.name + ' ditambahkan.'); };
+  A['habit-del'] = () => confirmBox('Hapus kebiasaan ini?', 'Riwayat centangnya juga tidak ditampilkan lagi.', 'Hapus', () => { removeRow('habits', S.formHabit.id); closeSheet(); }, true);
+  A['habit-toggle'] = (el) => { const hb = byId('habits', el.dataset.id); if (!hb) return; const w = el.dataset.w; const d = todayStr(); const id = logId(hb.id, d, w); const l = byId('habitlog', id); save('habitlog', { id: id, habit: hb.id, date: d, who: w, done: !(l && !l.deleted && l.done) }); };
   // jurnal makan
   A['meal-day'] = (el) => { S.mealDay = addDays(S.mealDay || todayStr(), Number(el.dataset.v)); if (S.mealDay > todayStr()) S.mealDay = todayStr(); render(); };
   A['meal-new'] = (el) => mealForm(null, el && el.dataset.day);

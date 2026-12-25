@@ -1,6 +1,6 @@
 /**
  * ============================================================
- *  everyday. — Code.gs  (versi 1.4.0)
+ *  everyday. — Code.gs  (versi 1.5.0)
  *  Penghubung aplikasi everyday. dengan Google Sheet bersama.
  *
  *  Cara pasang singkat (lengkapnya ada di Panduan):
@@ -15,12 +15,18 @@
  *      Salin URL aplikasi web, lalu tempel di aplikasi everyday.
  *   6. Opsional: isi EMAIL_PENGINGAT lalu jalankan
  *      pasangPengingatHarian supaya ada email pengingat setiap pagi.
+ *   7. Opsional: jalankan pasangSinkronKalender supaya agenda,
+ *      perjalanan, tanggal penting, tagihan, dan perawatan rumah
+ *      masuk ke kalender everyday. di Google Calendar setiap 15 menit,
+ *      lengkap dengan pengingat yang muncul sebagai notifikasi di HP.
  * ============================================================
  */
 
 const KODE_RUMAH = 'GANTI_DENGAN_KODE_RUMAH';
 const EMAIL_PENGINGAT = [];            // contoh: ['putri@contoh.com', 'fajar@contoh.com']
-const VERSI = '1.4.0';
+const VERSI = '1.5.0';
+// Nama kalender di Google Calendar untuk agenda everyday. Kosongkan ('') kalau tidak mau disambungkan.
+const KALENDER_GOOGLE = 'everyday.';
 
 // Nama tab di Sheet untuk setiap jenis data.
 const TABEL = {
@@ -36,6 +42,11 @@ const TABEL = {
   itin: 'Itinerary',
   pack: 'Packing',
   maint: 'Perawatan Rumah',
+  plan: 'Meal Planner',
+  grocery: 'Belanja',
+  exercise: 'Olahraga',
+  habits: 'Kebiasaan',
+  habitlog: 'Catatan Kebiasaan',
   settings: 'Pengaturan'
 };
 const KOLOM_DASAR = ['id', 'updatedAt', 'updatedBy', 'deleted'];
@@ -99,7 +110,11 @@ function sync_(rows) {
   Object.keys(byTable).forEach(function (t) { upsert_(ss, t, byTable[t]); });
   const out = {};
   Object.keys(TABEL).forEach(function (t) { out[t] = readAll_(ss, t); });
-  return { ok: true, data: out, serverTime: new Date().toISOString(), version: VERSI };
+  return { ok: true, data: out, serverTime: new Date().toISOString(), version: VERSI, calendarAt: waktuKalender_() };
+}
+
+function waktuKalender_() {
+  try { return PropertiesService.getScriptProperties().getProperty('kalenderTerakhir') || ''; } catch (e) { return ''; }
 }
 
 function sheetFor_(ss, table) {
@@ -244,4 +259,144 @@ function kirimPengingat() {
   });
   if (!lines.length) return;
   MailApp.sendEmail({ to: EMAIL_PENGINGAT.join(','), subject: 'everyday. pengingat hari ini', body: lines.join('\n') + '\n\nDikirim otomatis oleh everyday.' });
+}
+
+/* ============ Sambungan ke Google Calendar (opsional) ============
+ * Satu arah: everyday. ke Google Calendar. Ubah agenda di aplikasi everyday.,
+ * bukan di Google Calendar, karena perubahan di Google Calendar akan ditimpa.
+ */
+
+/** Jalankan sekali: membuat kalender everyday. dan menyinkronkannya setiap 15 menit. */
+function pasangSinkronKalender() {
+  if (!KALENDER_GOOGLE) throw new Error('Isi KALENDER_GOOGLE dulu, misalnya everyday.');
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sinkronKalender') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('sinkronKalender').timeBased().everyMinutes(15).create();
+  sinkronKalender();
+  Logger.log('Kalender ' + KALENDER_GOOGLE + ' tersambung. Bagikan kalender ini ke pasangan dari pengaturan Google Calendar.');
+}
+
+/** Menghentikan sinkron dan menghapus semua acara buatan everyday. dari Google Calendar. */
+function hentikanSinkronKalender() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sinkronKalender') ScriptApp.deleteTrigger(t); });
+  const ss = SpreadsheetApp.getActiveSpreadsheet(); const cal = kalender_(); const map = petaKalender_(ss);
+  Object.keys(map).forEach(function (k) { hapusAcara_(cal, map[k]); });
+  simpanPeta_(ss, {});
+  PropertiesService.getScriptProperties().deleteProperty('kalenderTerakhir');
+}
+
+function sinkronKalender() {
+  if (!KALENDER_GOOGLE) return;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return;
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet(); const cal = kalender_(); const tz = cal.getTimeZone();
+    const map = petaKalender_(ss); const want = rencanaKalender_(ss, tz);
+    const mulai = Date.now(); let dibuat = 0;
+    Object.keys(map).forEach(function (k) { if (!want[k]) { hapusAcara_(cal, map[k]); delete map[k]; } });
+    Object.keys(want).forEach(function (k) {
+      if (dibuat >= 60 || Date.now() - mulai > 240000) return;   // sisanya dilanjutkan 15 menit lagi
+      const sp = want[k]; const h = sidik_(JSON.stringify(sp));
+      if (map[k] && map[k].h === h) return;
+      if (map[k]) hapusAcara_(cal, map[k]);
+      try { const r = buatAcara_(cal, sp, tz); map[k] = { ev: r.ev, s: r.s, h: h }; dibuat++; }
+      catch (e) { delete map[k]; Logger.log('Gagal membuat ' + sp.title + ': ' + e); }
+    });
+    simpanPeta_(ss, map);
+    PropertiesService.getScriptProperties().setProperty('kalenderTerakhir', Utilities.formatDate(new Date(), 'Asia/Jakarta', "yyyy-MM-dd'T'HH:mm"));
+  } finally { lock.releaseLock(); }
+}
+
+function kalender_() {
+  const ada = CalendarApp.getCalendarsByName(KALENDER_GOOGLE);
+  if (ada.length) return ada[0];
+  return CalendarApp.createCalendar(KALENDER_GOOGLE, { color: CalendarApp.Color.PURPLE, timeZone: 'Asia/Jakarta', summary: 'Dikirim otomatis dari aplikasi everyday.' });
+}
+
+function rencanaKalender_(ss, tz) {
+  const want = {};
+  const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  const dulu = Utilities.formatDate(new Date(Date.now() - 31 * 86400000), tz, 'yyyy-MM-dd');
+  const hariSebelum = 900;           // H-1 pukul 09.00 untuk acara seharian
+  const mingguSebelum = 7 * 1440 - 540;
+  const remind = { '30 menit sebelumnya': 30, '1 jam sebelumnya': 60, '1 hari sebelumnya': 1440, '3 hari sebelumnya': 4320 };
+  const rp = function (n) { return 'Rp' + Number(n || 0).toLocaleString('id-ID'); };
+  const str = function (v) { return v === undefined || v === null ? '' : String(v); };
+  readAll_(ss, 'agenda').forEach(function (a) {
+    if (a.deleted || !a.date || a.status === 'Batal') return;
+    const rep = { 'Setiap minggu': 'W', 'Setiap bulan': 'M', 'Setiap tahun': 'Y' }[a.repeat] || '';
+    if (!rep && str(a.endDate || a.date) < dulu) return;
+    const allDay = !a.start; let rem = remind[a.remind];
+    if (allDay && rem >= 1440) rem = rem - 540; else if (allDay && rem) rem = hariSebelum;
+    const who = Array.isArray(a.who) ? a.who.join(', ') : str(a.who);
+    const desc = [who ? 'Untuk: ' + who : '', a.dress ? 'Dress code: ' + a.dress + (a.dressNote ? ', ' + a.dressNote : '') : '', a.bring ? 'Dibawa: ' + a.bring : '', a.link ? 'Link: ' + a.link : '', str(a.notes), 'Dari everyday.'].filter(String).join('\n');
+    want['A:' + a.id] = { title: str(a.title), start: str(a.date).slice(0, 10), end: str(a.endDate || a.date).slice(0, 10), startTime: str(a.start), endTime: str(a.end), allDay: allDay, rec: rep, location: str(a.location), desc: desc, rem: rem ? [rem] : [] };
+  });
+  readAll_(ss, 'trips').forEach(function (t) {
+    if (t.deleted || !t.from || str(t.to || t.from) < dulu) return;
+    want['P:' + t.id] = { title: 'Perjalanan: ' + str(t.name), start: str(t.from).slice(0, 10), end: str(t.to || t.from).slice(0, 10), allDay: true, location: str(t.place), desc: [t.stay ? 'Menginap: ' + t.stay : '', 'Itinerary dan packing checklist ada di everyday.'].filter(String).join('\n'), rem: [mingguSebelum, hariSebelum] };
+  });
+  readAll_(ss, 'dates').forEach(function (d) {
+    if (d.deleted || !d.date) return;
+    const md = str(d.date).slice(5, 10); const y = today.slice(0, 4);
+    want['D:' + d.id] = { title: str(d.name), start: y + '-' + md, end: y + '-' + md, allDay: true, rec: 'Y', desc: str(d.kind) + '\nDari everyday.', rem: [mingguSebelum, hariSebelum] };
+  });
+  readAll_(ss, 'bills').forEach(function (b) {
+    if (b.deleted) return;
+    const day = ('0' + Math.min(28, Math.max(1, Number(b.dueDay) || 1))).slice(-2);
+    const ym = today.slice(0, 7); let due = ym + '-' + day;
+    if (b.paidMonth === ym || due < today) { const p = ym.split('-').map(Number); const nx = new Date(p[0], p[1], 1); due = Utilities.formatDate(nx, tz, 'yyyy-MM') + '-' + day; }
+    want['B:' + b.id] = { title: 'Tagihan ' + str(b.name) + ' ' + rp(b.amount), start: due, end: due, allDay: true, desc: 'Tandai lunas di everyday. setelah dibayar.', rem: [3 * 1440 - 540, hariSebelum] };
+  });
+  readAll_(ss, 'maint').forEach(function (m) {
+    if (m.deleted || !m.next) return;
+    const nx = str(m.next).slice(0, 10);
+    want['R:' + m.id] = { title: 'Perawatan: ' + str(m.name), start: nx, end: nx, allDay: true, desc: [m.vendor ? 'Bengkel atau teknisi: ' + m.vendor : '', str(m.note), 'Tandai selesai di everyday.'].filter(String).join('\n'), rem: [mingguSebelum, hariSebelum] };
+  });
+  return want;
+}
+
+function buatAcara_(cal, sp, tz) {
+  const tgl = function (s) { return Utilities.parseDate(s + ' 00:00', tz, 'yyyy-MM-dd HH:mm'); };
+  const jam = function (s, j) { return Utilities.parseDate(s + ' ' + (j || '09:00'), tz, 'yyyy-MM-dd HH:mm'); };
+  const opt = { location: sp.location || '', description: sp.desc || '' };
+  let ev, seri = 0;
+  let mulai = sp.allDay ? null : jam(sp.start, sp.startTime);
+  let selesai = sp.allDay ? null : (sp.endTime ? jam(sp.end || sp.start, sp.endTime) : new Date(mulai.getTime() + 3600000));
+  if (selesai && selesai <= mulai) selesai = new Date(mulai.getTime() + 3600000);
+  if (sp.rec) {
+    const r = CalendarApp.newRecurrence();
+    if (sp.rec === 'W') r.addWeeklyRule(); else if (sp.rec === 'M') r.addMonthlyRule(); else r.addYearlyRule();
+    ev = sp.allDay ? cal.createAllDayEventSeries(sp.title, tgl(sp.start), r, opt) : cal.createEventSeries(sp.title, mulai, selesai, r, opt);
+    seri = 1;
+  } else if (sp.allDay) {
+    const akhir = tgl(sp.end || sp.start); akhir.setDate(akhir.getDate() + 1);
+    ev = cal.createAllDayEvent(sp.title, tgl(sp.start), akhir, opt);
+  } else ev = cal.createEvent(sp.title, mulai, selesai, opt);
+  ev.removeAllReminders();
+  (sp.rem || []).forEach(function (m) { if (m > 0 && m <= 40320) ev.addPopupReminder(m); });
+  return { ev: ev.getId(), s: seri };
+}
+
+function hapusAcara_(cal, it) {
+  try {
+    if (it.s) { const s = cal.getEventSeriesById(it.ev); if (s) s.deleteEventSeries(); }
+    else { const e = cal.getEventById(it.ev); if (e) e.deleteEvent(); }
+  } catch (e) { Logger.log('Lewati ' + it.ev + ': ' + e); }
+}
+
+function sidik_(s) { return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, s, Utilities.Charset.UTF_8)); }
+
+function petaKalender_(ss) {
+  const sh = ss.getSheetByName('_Kalender Google'); const map = {};
+  if (!sh || sh.getLastRow() < 2) return map;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues().forEach(function (r) { if (r[0]) map[String(r[0])] = { ev: String(r[1]), s: Number(r[2]) || 0, h: String(r[3]) }; });
+  return map;
+}
+
+function simpanPeta_(ss, map) {
+  let sh = ss.getSheetByName('_Kalender Google');
+  if (!sh) { sh = ss.insertSheet('_Kalender Google'); sh.hideSheet(); }
+  sh.clearContents();
+  const rows = [['kunci', 'idAcara', 'seri', 'sidik']].concat(Object.keys(map).map(function (k) { return [k, map[k].ev, map[k].s, map[k].h]; }));
+  sh.getRange(1, 1, rows.length, 4).setValues(rows);
 }
