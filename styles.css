@@ -17,7 +17,8 @@ html,body{margin:0;min-height:100%}
 body{font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;color:var(--ink);font-size:14px;
   background:radial-gradient(120% 60% at 0% 0%,#DCD3FB 0%,rgba(220,211,251,0) 60%),radial-gradient(90% 50% at 100% 30%,#F8D6E4 0%,rgba(248,214,228,0) 60%),radial-gradient(120% 60% at 50% 100%,#D6E0FB 0%,rgba(214,224,251,0) 70%),#F4F2FD;background-attachment:fixed}
 a{color:var(--indigo)}
-button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0;touch-action:manipulation}
+a,input,select,textarea,label{touch-action:manipulation}
 input,select,textarea{font:inherit;font-size:14px;color:var(--ink)}
 [hidden]{display:none!important}
 .glass{background:var(--glass);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.85);box-shadow:0 10px 30px rgba(91,99,230,.12)}
@@ -209,7 +210,8 @@ textarea.in{min-height:84px;resize:vertical;line-height:1.5}
 .pin-dots i{width:16px;height:16px;border-radius:50%;border:2px solid #BCC2FA;display:block}
 .pin-dots i.on{background:linear-gradient(135deg,#8F7CF0,#5B63E6);border-color:transparent}
 .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:290px;margin:0 auto;width:100%}
-.pad button{height:62px;border-radius:22px;font-size:22px;font-weight:700}
+.pad button{height:62px;border-radius:22px;font-size:22px;font-weight:700;touch-action:manipulation;-webkit-user-select:none;user-select:none;transition:transform .08s,background .08s}
+.pad button.down,.pad button:active{transform:scale(.93);background:rgba(143,124,240,.28)}
 .toast{position:fixed;left:50%;bottom:calc(100px + var(--safe-b));transform:translateX(-50%) translateY(20px);background:#2E2A6B;color:#fff;padding:12px 18px;border-radius:999px;font-size:13px;font-weight:700;opacity:0;pointer-events:none;transition:.25s;z-index:80;max-width:calc(100% - 40px);text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%)}
 .hide-num .money{filter:blur(7px);user-select:none}

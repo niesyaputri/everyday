@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.3.1';
+  const VERSION = '1.3.2';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1134,14 +1134,37 @@
       [f.A, f.B].map((u) => '<button class="aspect glass" data-u="' + esc(u) + '"><span class="av ' + (role(u) === 'B' ? 'F' : 'P') + '" style="width:56px;height:56px;font-size:22px">' + esc(u.charAt(0)) + '</span><b>' + esc(u) + '</b></button>').join('') + '</div></div>');
     $$('[data-u]', gate()).forEach((b) => { b.onclick = () => { S.cfg.user = b.dataset.u; setPinFlow(false); }; });
   }
+  let padKeys = null;
   function pinPad(title, sub, onDone, extra) {
-    let v = '';
-    showGate('<div class="card glass" style="text-align:center"><h2 style="margin:0;font-size:19px">' + esc(title) + '</h2><div class="muted">' + esc(sub || '') + '</div><div class="pin-dots">' + '<i></i>'.repeat(PIN_LEN) + '</div><div class="pad">' +
-      [1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map((k) => k === '' ? '<span></span>' : '<button class="glass" data-k="' + k + '">' + k + '</button>').join('') + '</div></div>' + (extra || ''));
+    let v = '', busy = false;
+    showGate('<div class="card glass" style="text-align:center"><h2 style="margin:0;font-size:19px">' + esc(title) + '</h2><div class="muted" id="pin-sub">' + esc(sub || '') + '</div><div class="pin-dots">' + '<i></i>'.repeat(PIN_LEN) + '</div><div class="pad">' +
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map((k) => k === '' ? '<span></span>' : '<button type="button" class="glass" data-k="' + k + '" aria-label="' + (k === '⌫' ? 'Hapus' : k) + '">' + k + '</button>').join('') + '</div></div>' + (extra || ''));
     const paint = () => $$('.pin-dots i', gate()).forEach((d, i) => d.classList.toggle('on', i < v.length));
+    const press = (k) => {
+      if (busy) return;
+      if (navigator.vibrate) { try { navigator.vibrate(8); } catch (e) {} }
+      if (k === '⌫') v = v.slice(0, -1); else if (v.length < PIN_LEN) v += k;
+      paint();
+      if (v.length === PIN_LEN) {
+        busy = true; const val = v; const sub2 = $('#pin-sub'); const old = sub2 ? sub2.innerHTML : '';
+        if (sub2) sub2.innerHTML = '<span class="spin" style="width:14px;height:14px;border-width:2px;vertical-align:middle"></span> Memeriksa PIN';
+        setTimeout(async () => {
+          try { await onDone(val); } finally {
+            if (sub2 && sub2.isConnected) { busy = false; v = ''; paint(); sub2.innerHTML = old; }
+          }
+        }, 60);
+      }
+    };
+    // pointerdown merespons seketika di HP (tanpa jeda dobel ketuk), click untuk cadangan
     $$('[data-k]', gate()).forEach((b) => {
-      b.onclick = () => { const k = b.dataset.k; if (k === '⌫') v = v.slice(0, -1); else if (v.length < PIN_LEN) v += k; paint(); if (v.length === PIN_LEN) { const val = v; v = ''; setTimeout(() => { paint(); onDone(val); }, 120); } };
+      let fired = false;
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); fired = true; b.classList.add('down'); press(b.dataset.k); });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => b.addEventListener(t, () => b.classList.remove('down')));
+      b.addEventListener('click', (e) => { e.preventDefault(); if (fired) { fired = false; return; } press(b.dataset.k); });
     });
+    if (padKeys) document.removeEventListener('keydown', padKeys);
+    padKeys = (e) => { if (gate().hidden || !$('.pad', gate())) return; if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('⌫'); };
+    document.addEventListener('keydown', padKeys);
   }
   function setPinFlow(changing) {
     pinPad(changing ? 'PIN baru' : 'Buat PIN ' + S.cfg.user, '6 angka untuk membuka everyday. di HP ini. Hindari tanggal lahir dan angka berurutan.', (p1) => {
