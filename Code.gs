@@ -1,6 +1,6 @@
 /**
  * ============================================================
- *  everyday. — Code.gs  (versi 1.3.0)
+ *  everyday. — Code.gs  (versi 1.4.0)
  *  Penghubung aplikasi everyday. dengan Google Sheet bersama.
  *
  *  Cara pasang singkat (lengkapnya ada di Panduan):
@@ -20,7 +20,7 @@
 
 const KODE_RUMAH = 'GANTI_DENGAN_KODE_RUMAH';
 const EMAIL_PENGINGAT = [];            // contoh: ['putri@contoh.com', 'fajar@contoh.com']
-const VERSI = '1.3.0';
+const VERSI = '1.4.0';
 
 // Nama tab di Sheet untuk setiap jenis data.
 const TABEL = {
@@ -32,6 +32,10 @@ const TABEL = {
   dates: 'Tanggal Penting',
   notes: 'Notes',
   meals: 'Jurnal Makan',
+  trips: 'Perjalanan',
+  itin: 'Itinerary',
+  pack: 'Packing',
+  maint: 'Perawatan Rumah',
   settings: 'Pengaturan'
 };
 const KOLOM_DASAR = ['id', 'updatedAt', 'updatedBy', 'deleted'];
@@ -229,6 +233,14 @@ function kirimPengingat() {
   const todayStr = Utilities.formatDate(today, tz, 'yyyy-MM-dd');
   readAll_(ss, 'agenda').filter(function (a) { return !a.deleted && a.date === todayStr; }).forEach(function (a) {
     lines.push('Agenda hari ini: ' + (a.start ? a.start + ' ' : '') + a.title + (a.location ? ' di ' + a.location : '') + '.');
+  });
+  readAll_(ss, 'trips').filter(function (t) { return !t.deleted && t.from; }).forEach(function (t) {
+    const p = String(t.from).split('-'); const n = daysTo(new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])));
+    if (n === 7 || n === 1 || n === 0) lines.push((n === 0 ? 'Hari ini berangkat: ' : 'Perjalanan ' + (n === 1 ? 'besok' : '7 hari lagi') + ': ') + t.name + (t.place ? ' ke ' + t.place : '') + '. Cek packing checklist di everyday.');
+  });
+  readAll_(ss, 'maint').filter(function (m) { return !m.deleted && m.next; }).forEach(function (m) {
+    const p = String(m.next).split('-'); const d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])); const n = daysTo(d);
+    if (n === 7 || n === 0) lines.push(m.name + (n === 0 ? ' dijadwalkan hari ini.' : ' dijadwalkan ' + fmt(d) + '.'));
   });
   if (!lines.length) return;
   MailApp.sendEmail({ to: EMAIL_PENGINGAT.join(','), subject: 'everyday. pengingat hari ini', body: lines.join('\n') + '\n\nDikirim otomatis oleh everyday.' });
