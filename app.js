@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.3.0';
+  const VERSION = '1.3.1';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -823,12 +823,13 @@
     return diff === 0;
   }
   function weakPin(p) {
-    if (/^(\d)\1{3}$/.test(p)) return true;
-    const seq = '01234567890', rev = '09876543210';
-    if (seq.indexOf(p) >= 0 || rev.indexOf(p) >= 0) return true;
-    if (/^(\d\d)\1$/.test(p)) return true;
+    if (/^(\d)\1+$/.test(p)) return true;                                   // 111111
+    if ('01234567890'.indexOf(p) >= 0 || '09876543210'.indexOf(p) >= 0) return true;   // 123456, 654321
+    if (/^(\d\d)\1\1$/.test(p) || /^(\d{3})\1$/.test(p)) return true;         // 121212, 123123
+    if (/^(\d)\1(\d)\2(\d)\3$/.test(p)) return true;                            // 112233
     return false;
   }
+  const PIN_LEN = 6;
   const lockState = () => store.get('lock', { fails: 0, until: 0 });
   function lockWait() { const l = lockState(); return Math.max(0, Math.ceil((l.until - Date.now()) / 1000)); }
   function pinFail() {
@@ -840,7 +841,7 @@
   const waitText = (sec) => sec >= 60 ? Math.ceil(sec / 60) + ' menit' : sec + ' detik';
 
   function askPin(title, onOk) {
-    $('#dialog').innerHTML = '<h3>' + esc(title) + '</h3><input class="in" id="ask-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" style="text-align:center;font-size:22px;letter-spacing:.4em"><div class="btns"><button class="btn ghost" data-act="dlg-no">Batal</button><button class="btn" id="ask-ok">Buka</button></div>';
+    $('#dialog').innerHTML = '<h3>' + esc(title) + '</h3><input class="in" id="ask-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" style="text-align:center;font-size:22px;letter-spacing:.4em"><div class="btns"><button class="btn ghost" data-act="dlg-no">Batal</button><button class="btn" id="ask-ok">Buka</button></div>';
     $('#dialog-wrap').hidden = false;
     const inEl = $('#ask-pin'); setTimeout(() => { if (inEl.isConnected) inEl.focus(); }, 100);
     const go = async () => {
@@ -849,7 +850,7 @@
       else { inEl.value = ''; const f = pinFail(); toast(f >= 5 ? 'PIN salah ' + f + ' kali. Tunggu ' + waitText(lockWait()) + '.' : 'PIN salah.'); }
     };
     $('#ask-ok').onclick = go;
-    inEl.addEventListener('input', () => { if (inEl.value.length === 4) go(); });
+    inEl.addEventListener('input', () => { if (inEl.value.length === PIN_LEN) go(); });
   }
 
   /* ============ 9. KATA KUNCI RAHASIA (ENKRIPSI) ============ */
@@ -1135,16 +1136,16 @@
   }
   function pinPad(title, sub, onDone, extra) {
     let v = '';
-    showGate('<div class="card glass" style="text-align:center"><h2 style="margin:0;font-size:19px">' + esc(title) + '</h2><div class="muted">' + esc(sub || '') + '</div><div class="pin-dots">' + '<i></i>'.repeat(4) + '</div><div class="pad">' +
+    showGate('<div class="card glass" style="text-align:center"><h2 style="margin:0;font-size:19px">' + esc(title) + '</h2><div class="muted">' + esc(sub || '') + '</div><div class="pin-dots">' + '<i></i>'.repeat(PIN_LEN) + '</div><div class="pad">' +
       [1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map((k) => k === '' ? '<span></span>' : '<button class="glass" data-k="' + k + '">' + k + '</button>').join('') + '</div></div>' + (extra || ''));
     const paint = () => $$('.pin-dots i', gate()).forEach((d, i) => d.classList.toggle('on', i < v.length));
     $$('[data-k]', gate()).forEach((b) => {
-      b.onclick = () => { const k = b.dataset.k; if (k === '⌫') v = v.slice(0, -1); else if (v.length < 4) v += k; paint(); if (v.length === 4) { const val = v; v = ''; setTimeout(() => { paint(); onDone(val); }, 120); } };
+      b.onclick = () => { const k = b.dataset.k; if (k === '⌫') v = v.slice(0, -1); else if (v.length < PIN_LEN) v += k; paint(); if (v.length === PIN_LEN) { const val = v; v = ''; setTimeout(() => { paint(); onDone(val); }, 120); } };
     });
   }
   function setPinFlow(changing) {
-    pinPad(changing ? 'PIN baru' : 'Buat PIN ' + S.cfg.user, '4 angka untuk membuka everyday. di HP ini. Hindari tanggal lahir dan angka berurutan.', (p1) => {
-      if (weakPin(p1)) { toast('PIN ini terlalu mudah ditebak. Pilih 4 angka lain.'); setPinFlow(changing); return; }
+    pinPad(changing ? 'PIN baru' : 'Buat PIN ' + S.cfg.user, '6 angka untuk membuka everyday. di HP ini. Hindari tanggal lahir dan angka berurutan.', (p1) => {
+      if (weakPin(p1)) { toast('PIN ini terlalu mudah ditebak. Pilih 6 angka lain.'); setPinFlow(changing); return; }
       pinPad('Ulangi PIN', '', async (p2) => {
         if (p1 !== p2) { toast('PIN tidak sama, ulangi.'); setPinFlow(changing); return; }
         await pinMake(p1); store.set('cfg', S.cfg);

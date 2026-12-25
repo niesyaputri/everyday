@@ -205,7 +205,7 @@ textarea.in{min-height:84px;resize:vertical;line-height:1.5}
 .gate-logo b{font-size:28px;font-weight:800;letter-spacing:-.02em}
 .gate-logo b i{font-style:normal;color:var(--pink)}
 .gate-logo small{font-size:13px;color:var(--ink2)}
-.pin-dots{display:flex;justify-content:center;gap:14px;margin:6px 0}
+.pin-dots{display:flex;justify-content:center;gap:12px;margin:6px 0}
 .pin-dots i{width:16px;height:16px;border-radius:50%;border:2px solid #BCC2FA;display:block}
 .pin-dots i.on{background:linear-gradient(135deg,#8F7CF0,#5B63E6);border-color:transparent}
 .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:290px;margin:0 auto;width:100%}
