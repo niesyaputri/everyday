@@ -18,9 +18,9 @@
     ['Sekolah', /(sekolah|sdit|spp|\bles\b|kursus|buku|alat tulis|gramedia|seragam|yayasan)/],
     ['Transport', /(spbu|pertamina|shell|bensin|bbm|parkir|\btol\b|e-?toll|gojek|goride|gocar|grab|maxim|krl|mrt|transjakarta|kereta|charging|spklu|isi daya)/],
     ['Hiburan', /(bioskop|cgv|xxi|cinepolis|timezone|tiket|ticket|wahana|zoo|museum|playground|karaoke)/],
-    ['Langganan', /(netflix|spotify|youtube|disney|vidio|apple\.com|icloud|google one|prime video|langganan)/],
+    ['Langganan', /(netflix|spotify|youtube|disney|vidio|apple\.com|app ?store|google play|icloud|google one|prime video|langganan|subscription|annually|monthly plan)/],
     ['Rumah', /(ace hardware|informa|ikea|mitra10|depo bangunan|listrik rumah|tukang|laundry|\bgas\b|elpiji|stiker kaca|gorden|tirai|jam weker|jam dinding|rak |lampu)/],
-    ['Kebutuhan diri', /(lip cream|lipstik|lipstick|lip tint|tint|skincare|serum|sunscreen|moisturizer|kosmetik|emina|wardah|make ?over|somethinc|scarlett|sabun|shampo|sampo|vitamin|kapsul|capsule|suplemen|natur-e|watsons|guardian|sociolla|salon|barber|apotek|apotik|kimia farma|century|klinik|dokter)/],
+    ['Kebutuhan diri', /(lip cream|lipstik|lipstick|lip tint|tint|skincare|serum|sunscreen|moisturizer|kosmetik|emina|wardah|make ?over|somethinc|scarlett|sabun|shampo|sampo|vitamin|kapsul|capsule|suplemen|natur-e|watsons|guardian|sociolla|salon|barber|apotek|apotik|kimia farma|century|klinik|dokter|griya sehat|\\bsehat\\b|kesehatan|terapi|fisioterapi|bekam|pijat|spa)/],
     ['Asuransi', /(asuransi|prudential|allianz|axa|manulife|bpjs)/],
     ['Perawatan mobil', /(bengkel|servis|service|\bban\b|\boli\b|cuci mobil|auto2000)/],
     ['Liburan', /(hotel|villa|traveloka|tiket\.com|agoda|airbnb|garuda|citilink|lion air|airasia)/]
@@ -69,17 +69,64 @@
     if (m && BULAN[m[2].toLowerCase()]) return m[3] + '-' + pad(BULAN[m[2].toLowerCase()]) + '-' + pad(m[1]);
     return today();
   }
-  function findTime(t) { var m = t.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)(?::[0-5]\d)?\s*(wib|wita|wit)?\b/i); return m ? pad(m[1]) + '.' + m[2] : ''; }
+  function findTime(t) {
+    var lab = t.match(/\b(?:jam|waktu|pukul|time)\s*:?\s*([01]?\d|2[0-3])[:.]([0-5]\d)/i);
+    if (lab) return pad(lab[1]) + '.' + lab[2];
+    var m = t.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)(?::[0-5]\d)?\s*(wib|wita|wit)?\b(?![.\/\-]\d)/i); return m ? pad(m[1]) + '.' + m[2] : ''; }
+  // Baris jam di atas screenshot (status bar HP), misalnya "00:41 == wll", bukan bagian struk.
+  function dropStatusBar(t) {
+    var lines = t.split('\n'), out = [], n = 0;
+    for (var i = 0; i < lines.length; i++) {
+      var l = lines[i].trim();
+      if (n === 0 && l && /^\d{1,2}[:.]\d{2}(?![.\/\-]?\d)/.test(l) && !/[a-z]{4,}/i.test(l.replace(/^\d{1,2}[:.]\d{2}/, '')) && !/(rp|idr|wib|wita|wit)/i.test(l)) { n++; continue; }
+      if (l && !/^\W*$/.test(l)) n++;
+      out.push(lines[i]);
+    }
+    return out.join('\n');
+  }
+  var LABEL = /^(penerima|nama penerima|merchant|nama merchant|merchant name|nama toko|toko|tujuan|dibayar ke|bayar ke|kepada|penjual|outlet)\s*:?\s*(.*)$/i;
+  function labelMerchant(t) {
+    var lines = t.split('\n').map(function (l) { return l.trim(); });
+    for (var i = 0; i < lines.length; i++) {
+      var m = lines[i].match(LABEL); if (!m) continue;
+      var rest = m[2].trim();
+      if (/^(pan|id|nmid|account|rekening|no\b)/i.test(rest)) continue;          // Merchant PAN, Merchant ID: angka, bukan nama
+      var cand = rest;
+      if (!cand || !/[a-z]{3,}/i.test(cand)) {
+        cand = '';
+        for (var j = i + 1; j < Math.min(lines.length, i + 3); j++) { if (lines[j] && /[a-z]{3,}/i.test(lines[j]) && !LABEL.test(lines[j])) { cand = lines[j]; break; } }
+      }
+      cand = cand.replace(/\d{6,}/g, '').replace(/\s{2,}/g, ' ').trim();
+      if (cand && /[a-z]{3,}/i.test(cand)) return tidy(cand);
+    }
+    return '';
+  }
 
+  // Toko yang namanya muncul sebagai judul struk, misalnya struk App Store.
+  var KNOWN = [['App Store', /^app ?store\b/i], ['Google Play', /^google play\b/i], ['Apple', /^apple(\.com)?\s*$/i], ['Netflix', /^netflix\b/i], ['Spotify', /^spotify\b/i],
+    ['YouTube Premium', /^youtube premium\b/i], ['Disney+ Hotstar', /^disney\+?/i], ['Vidio', /^vidio\b/i], ['Google One', /^google one\b/i], ['iCloud', /^icloud\+?\b/i]];
+  function knownStore(t) {
+    var lines = t.split('\n').map(function (l) { return l.trim(); });
+    for (var i = 0; i < lines.length; i++) for (var k = 0; k < KNOWN.length; k++) {
+      if (!KNOWN[k][1].test(lines[i])) continue;
+      var items = lines.slice(i + 1, i + 3).map(function (l) { return l.replace(/(rp\.?|idr)\s*[\d.,]+/gi, '').trim(); })
+        .filter(function (l) { return /[a-z]{2,}/i.test(l) && !/^(total|subtotal|tax|pajak|ppn)\b/i.test(l) && !/@/.test(l); });
+      var item = items.sort(function (a, b) { return b.length - a.length; })[0] || '';
+      return { name: KNOWN[k][0], item: item.slice(0, 60) };
+    }
+    return null;
+  }
   function findMerchant(t) {
+    var ks = knownStore(t); if (ks) return ks.item ? ks.name + ', ' + ks.item : ks.name;
+    var lm = labelMerchant(t); if (lm) return lm;
     var pats = [
       /(?:\bke|\bkepada|\bdi|\bmerchant|\bpenerima|\btujuan|\bto|\bat)\s*:?\s+([A-Z0-9][A-Za-z0-9&.'\- ]{2,40}?)(?=\s+(?:pada|tgl|tanggal|on|sebesar|senilai|dengan|via|berhasil|telah|rp|idr|\d{1,2}[\/\-.])|[.,\n]|$)/,
       /(?:merchant|toko|nama toko|penerima)\s*[:\-]\s*([^\n]{2,40})/i
     ];
     for (var i = 0; i < pats.length; i++) { var m = t.match(pats[i]); if (m) return tidy(m[1]); }
     // foto struk: baris pertama yang berupa nama
-    var first = t.split(/\n/).map(function (l) { return l.trim(); }).filter(function (l) { return l.length > 2 && /[a-z]/i.test(l) && !/\d{3,}/.test(l); })[0];
-    return first ? tidy(first) : '';
+    var first = t.split(/\n/).map(function (l) { return l.trim(); }).filter(function (l) { return l.length > 2 && /[a-z]{3,}/i.test(l) && !/\d{3,}/.test(l) && !/@/.test(l) && !/^\W*(receipt|invoice|struk|bukti|transaksi|nota|kuitansi|e-?receipt|detail|rincian)\b/i.test(l) && !/[=©®¥]/.test(l); })[0];
+    return first ? tidy(first.replace(/\d{6,}/g, '')) : '';
   }
   function tidy(s) {
     s = String(s).replace(/\s+/g, ' ').trim().replace(/[.,:;\-]+$/, '');
@@ -95,13 +142,14 @@
   function guessCat(text, merchant, learned) {
     var k = String(merchant || '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 40);
     if (learned && k && learned[k]) return learned[k];
+    var k2 = k.split(',')[0].trim(); if (learned && k2 && learned[k2]) return learned[k2];
     var t = (merchant + ' ' + text).toLowerCase();
     for (var i = 0; i < KEYS.length; i++) if (KEYS[i][1].test(t)) return KEYS[i][0];
     return 'Lainnya';
   }
 
   function money(raw, learned) {
-    var t = String(raw || '').replace(/\r/g, '');
+    var t = dropStatusBar(String(raw || '').replace(/\r/g, ''));
     var amount = findAmount(t);
     var merchant = findMerchant(t);
     return { amount: amount, merchant: merchant, date: findDate(t), time: findTime(t), wallet: findWallet(t), cat: guessCat(t, merchant, learned) };
