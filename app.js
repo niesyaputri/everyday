@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.7.6';
+  const VERSION = '1.7.7';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -64,7 +64,7 @@
   /* ============ 3. DAFTAR TETAP ============ */
   const CATS = [
     ['Dapur', 'dapur'], ['Makan', 'makan'], ['Listrik', 'listrik'], ['Air', 'air'], ['Internet', 'internet'], ['Pulsa', 'pulsa'],
-    ['Sekolah', 'sekolah'], ['Transport', 'transport'], ['Hiburan', 'hiburan'], ['Langganan', 'langganan'], ['Rumah', 'rumah'],
+    ['Sekolah', 'sekolah'], ['Transport', 'transport'], ['Hiburan', 'hiburan'], ['Subscription', 'langganan'], ['Rumah', 'rumah'],
     ['Kebutuhan diri', 'kebutuhan-diri'], ['Asuransi', 'asuransi'], ['Iuran', 'iuran'], ['Perawatan mobil', 'servis-mobil'], ['Liburan', 'travel'], ['Lainnya', 'lainnya']
   ];
   const catIcon = (c) => (CATS.find((x) => x[0] === c) || CATS[CATS.length - 1])[1];
@@ -188,7 +188,7 @@
         S.data[t] = Object.values(map);
       });
       S.lastSync = nowIso(); S.syncErr = ''; store.set('lastSync', S.lastSync); store.set('calAt', res.calendarAt || '');
-      persist();
+      persist(); renameCats();
       if (manual) toast('Data sudah sama dengan Sheet bersama.');
     } catch (e) {
       S.syncErr = e.message;
@@ -203,6 +203,23 @@
   function txMonth(m, whoF) { return list('tx').filter((t) => ym(t.date) === m && (!whoF || whoF === 'Semua' || t.who === whoF)); }
   const sum = (arr) => arr.reduce((a, t) => a + num(t.amount), 0);
   function budget() { return num(setting('budget', { amount: 0 }).amount); }
+  // Versi 1.7.7: kategori Langganan berganti nama menjadi Subscription. Catatan lama ikut dipindah.
+  const CAT_RENAME = { Langganan: 'Subscription' };
+  function renameCats() {
+    let n = 0;
+    ['tx', 'bills'].forEach((t) => list(t).forEach((r) => { const to = CAT_RENAME[r.cat]; if (to) { save(t, Object.assign({}, r, { cat: to })); n++; } }));
+    const lim = setting('limits', null);
+    if (lim && lim.limits && Object.keys(CAT_RENAME).some((k) => lim.limits[k] !== undefined)) {
+      const l2 = Object.assign({}, lim.limits); Object.keys(CAT_RENAME).forEach((k) => { if (l2[k] !== undefined) { l2[CAT_RENAME[k]] = num(l2[CAT_RENAME[k]]) || l2[k]; delete l2[k]; } });
+      save('settings', Object.assign({}, lim, { limits: l2 })); n++;
+    }
+    const mer = setting('merchants', null);
+    if (mer && mer.map && Object.values(mer.map).some((v) => CAT_RENAME[v])) {
+      const m2 = {}; Object.keys(mer.map).forEach((k) => { m2[k] = CAT_RENAME[mer.map[k]] || mer.map[k]; });
+      save('settings', Object.assign({}, mer, { map: m2 })); n++;
+    }
+    return n;
+  }
   function catLimits() { const r = setting('limits', null); return r && r.limits && typeof r.limits === 'object' ? r.limits : {}; }
   function billDue(b, ref) {
     ref = ref || todayStr();
@@ -2349,7 +2366,7 @@
     S.unlocked = true; gate().hidden = true; $('#boot').hidden = true; $('#app').hidden = false; $('#nav').hidden = false;
     if (!$('#fab')) { const f = document.createElement('button'); f.id = 'fab'; f.setAttribute('data-act', 'fab'); f.setAttribute('aria-label', 'Catat cepat'); f.innerHTML = PLUS; document.body.appendChild(f); }
     $('#fab').hidden = false;
-    render(); sync();
+    renameCats(); render(); sync();
   }
   let hiddenAt = 0;
   const autoLockMin = () => Number(store.get('autolock', 2));

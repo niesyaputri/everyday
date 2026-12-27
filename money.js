@@ -18,7 +18,7 @@
     ['Sekolah', /(sekolah|sdit|spp|\bles\b|kursus|buku|alat tulis|gramedia|seragam|yayasan)/],
     ['Transport', /(spbu|pertamina|shell|bensin|bbm|parkir|\btol\b|e-?toll|gojek|goride|gocar|grab|maxim|krl|mrt|transjakarta|kereta|charging|spklu|isi daya)/],
     ['Hiburan', /(bioskop|cgv|xxi|cinepolis|timezone|tiket|ticket|wahana|zoo|museum|playground|karaoke)/],
-    ['Langganan', /(netflix|spotify|youtube|disney|vidio|apple\.com|app ?store|google play|icloud|google one|prime video|langganan|subscription|annually|monthly plan)/],
+    ['Subscription', /(netflix|spotify|youtube|disney|vidio|apple\.com|app ?store|google play|icloud|google one|prime video|langganan|subscription|annually|monthly plan)/],
     ['Rumah', /(ace hardware|informa|ikea|mitra10|depo bangunan|listrik rumah|tukang|laundry|\bgas\b|elpiji|stiker kaca|gorden|tirai|jam weker|jam dinding|rak |lampu)/],
     ['Kebutuhan diri', /(lip cream|lipstik|lipstick|lip tint|tint|skincare|serum|sunscreen|moisturizer|kosmetik|emina|wardah|make ?over|somethinc|scarlett|sabun|shampo|sampo|vitamin|kapsul|capsule|suplemen|natur-e|watsons|guardian|sociolla|salon|barber|apotek|apotik|kimia farma|century|klinik|dokter|griya sehat|\\bsehat\\b|kesehatan|terapi|fisioterapi|bekam|pijat|spa)/],
     ['Asuransi', /(asuransi|prudential|allianz|axa|manulife|bpjs)/],
