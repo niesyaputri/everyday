@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.7.7';
+  const VERSION = '1.7.8';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -284,7 +284,7 @@
     $('#view').innerHTML = fn();
     $('#top').innerHTML = topBar(v);
     $('#nav').innerHTML = navHtml(v);
-    paintSync(); hydratePhotos(); dateHints($('#view'));
+    paintSync(); hydratePhotos(); dateHints($('#view')); fitNumbers($('#view'));
     if (S.renderAfter) { const f = S.renderAfter; S.renderAfter = null; f(); }
   }
   function topBar(v) {
@@ -1411,6 +1411,14 @@
     if (onReady) onReady($('#sheet'));
     dateHints($('#sheet'));
   }
+  // Angka panjang (misalnya Rp2.500.000) mengecil sendiri supaya tetap muat di kotaknya, berapa pun ukuran huruf di HP.
+  function fitNumbers(root) {
+    $$('.stat b', root).forEach((el) => {
+      el.style.fontSize = ''; let fs = parseFloat(getComputedStyle(el).fontSize) || 18; let i = 0;
+      while (el.scrollWidth > el.clientWidth + 1 && fs > 11 && i++ < 12) { fs -= 1; el.style.fontSize = fs + 'px'; }
+    });
+  }
+  window.addEventListener('resize', () => fitNumbers(document));
   function dateHints(root) {
     $$('input[type="date"]', root).forEach((el) => {
       if (el.dataset.hint) return; el.dataset.hint = '1';
