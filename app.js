@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.7.3';
+  const VERSION = '1.7.4';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1464,7 +1464,25 @@
       $$('[name="photo"]', r).forEach((ph) => ph.addEventListener('change', () => { if (ph.files[0]) readPhoto(r, ph.files[0]); ph.value = ''; }));
     });
   }
+  function showOrders(r, o, source) {
+    const box = $('#parsed', r); const since = addDays(todayStr(), -90);
+    const old = list('tx').filter((t) => t.date >= since);
+    o.list.forEach((x) => { x.dup = old.some((t) => num(t.amount) === x.total && (t.merchant === o.market || (x.shop && String(t.note || '').indexOf(x.shop) >= 0))); });
+    S.orders = Object.assign({}, o, { source: source });
+    const n = o.list.length;
+    box.innerHTML = '<div class="card glass">' + h2('Terbaca ' + n + ' pesanan ' + o.market, '', 'centang yang mau disimpan') +
+      o.list.map((x, i) => '<div class="ord"><label class="ord-top"><input type="checkbox" name="ord-' + i + '"' + (x.unpaid || x.dup ? '' : ' checked') + '><span class="t"><b>' + esc(x.shop || o.market) + '</b><small>' + esc(x.item || 'Barang tidak terbaca') + (x.count > 1 ? ', ' + x.count + ' produk' : '') + '</small>' +
+        (x.unpaid ? '<small class="ord-warn">Belum dibayar</small>' : x.dup ? '<small class="ord-warn">Sepertinya sudah pernah dicatat</small>' : '') + '</span><span class="amt">' + rupiah(x.total) + '</span></label>' +
+        sel('ocat-' + i, CATS.map((c) => c[0]), x.cat) + '</div>').join('') +
+      '<div class="f2">' + field('Tanggal', inp('odate', todayStr(), 'date')) + field('Dompet', sel('owallet', WALLETS(), o.wallet)) + '</div>' +
+      '<div class="muted">Layar Pesanan Saya tidak menampilkan tanggal beli, jadi tanggalnya diisi hari ini. Ganti kalau perlu. Pesanan yang belum dibayar atau sepertinya sudah tercatat tidak dicentang.</div></div>' +
+      '<button class="btn" data-act="orders-save">Simpan pesanan yang dicentang</button>';
+    dateHints(box);
+  }
   function showParsed(r, text, source) {
+    const o = EDParse.orders ? EDParse.orders(text, learned()) : { list: [] };
+    if (o.list.length) { S.parsed = null; showOrders(r, o, source); return; }
+    S.orders = null;
     const p = EDParse.money(text, learned());
     const box = $('#parsed', r);
     if (!p.amount) { box.innerHTML = text.trim() ? '<div class="notice">Jumlah uang belum terbaca. Cek teksnya, atau ketik manual.</div>' : ''; return; }
@@ -1818,6 +1836,19 @@
   A['paste-photo'] = () => pasteForm('photo');
   A.clip = async () => { try { const t = await navigator.clipboard.readText(); const ta = $('#sheet [name="raw"]'); ta.value = t; showParsed($('#sheet'), t, 'Paste teks'); } catch (e) { toast('Tekan lama kotak teks, lalu pilih Tempel dari menu HP.'); } };
   A['parsed-save'] = () => { const p = S.parsed; const x = { id: uid('T'), amount: p.amount, cat: p.cat, who: S.cfg.user, wallet: p.wallet, date: p.date, note: p.merchant || '', special: '', source: p.source, merchant: p.merchant || '' }; save('tx', x); closeSheet(); toast('Tersimpan ' + rupiah(x.amount) + ' untuk ' + x.cat + '.'); };
+  A['orders-save'] = () => {
+    const r = $('#sheet'); const o = S.orders; if (!o) return;
+    const date = formVal(r, 'odate') || todayStr(); const wallet = formVal(r, 'owallet') || 'Dompet digital';
+    let n = 0, tot = 0;
+    o.list.forEach((x, i) => {
+      const cb = $('[name="ord-' + i + '"]', r); if (!cb || !cb.checked) return;
+      const cat = formVal(r, 'ocat-' + i) || x.cat || 'Lainnya';
+      save('tx', { id: uid('T'), amount: x.total, cat: cat, who: S.cfg.user, wallet: wallet, date: date, note: o.market + ': ' + [x.shop, x.item].filter(Boolean).join(', ').slice(0, 120), special: '', source: o.source, merchant: o.market });
+      n++; tot += x.total;
+    });
+    if (!n) { toast('Centang dulu pesanan yang mau disimpan.'); return; }
+    closeSheet(); toast(n + ' pesanan tersimpan, total ' + rupiah(tot) + '.');
+  };
   A['parsed-edit'] = () => { const p = S.parsed; txForm(null, { amount: p.amount, cat: p.cat, wallet: p.wallet, date: p.date, note: p.merchant || '', source: p.source, merchant: p.merchant || '' }); };
   // tagihan
   A['bill-new'] = () => billForm();

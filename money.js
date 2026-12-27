@@ -14,15 +14,15 @@
     ['Listrik', /(pln|listrik|token)/],
     ['Air', /(pdam|palyja|aetra|air minum|galon)/],
     ['Internet', /(indihome|biznet|first ?media|myrepublic|iconnet|internet|wifi|cbn)/],
-    ['Pulsa', /(pulsa|paket data|telkomsel|xl|indosat|tri|smartfren|by\.u)/],
-    ['Sekolah', /(sekolah|sdit|spp|les|kursus|buku|alat tulis|gramedia|seragam|yayasan)/],
-    ['Transport', /(spbu|pertamina|shell|bensin|bbm|parkir|tol|e-?toll|gojek|goride|gocar|grab|maxim|krl|mrt|transjakarta|kereta|charging|spklu|isi daya)/],
+    ['Pulsa', /(pulsa|paket data|telkomsel|\bxl\b|indosat|\btri\b|smartfren|by\.u)/],
+    ['Sekolah', /(sekolah|sdit|spp|\bles\b|kursus|buku|alat tulis|gramedia|seragam|yayasan)/],
+    ['Transport', /(spbu|pertamina|shell|bensin|bbm|parkir|\btol\b|e-?toll|gojek|goride|gocar|grab|maxim|krl|mrt|transjakarta|kereta|charging|spklu|isi daya)/],
     ['Hiburan', /(bioskop|cgv|xxi|cinepolis|timezone|tiket|ticket|wahana|zoo|museum|playground|karaoke)/],
     ['Langganan', /(netflix|spotify|youtube|disney|vidio|apple\.com|icloud|google one|prime video|langganan)/],
-    ['Rumah', /(ace hardware|informa|ikea|mitra10|depo bangunan|listrik rumah|tukang|laundry|gas|elpiji)/],
-    ['Kebutuhan diri', /(watsons|guardian|sociolla|salon|barber|apotek|apotik|kimia farma|century|klinik|dokter)/],
+    ['Rumah', /(ace hardware|informa|ikea|mitra10|depo bangunan|listrik rumah|tukang|laundry|\bgas\b|elpiji|stiker kaca|gorden|tirai|jam weker|jam dinding|rak |lampu)/],
+    ['Kebutuhan diri', /(lip cream|lipstik|lipstick|lip tint|tint|skincare|serum|sunscreen|moisturizer|kosmetik|emina|wardah|make ?over|somethinc|scarlett|sabun|shampo|sampo|vitamin|kapsul|capsule|suplemen|natur-e|watsons|guardian|sociolla|salon|barber|apotek|apotik|kimia farma|century|klinik|dokter)/],
     ['Asuransi', /(asuransi|prudential|allianz|axa|manulife|bpjs)/],
-    ['Perawatan mobil', /(bengkel|servis|service|ban|oli|cuci mobil|auto2000)/],
+    ['Perawatan mobil', /(bengkel|servis|service|\bban\b|\boli\b|cuci mobil|auto2000)/],
     ['Liburan', /(hotel|villa|traveloka|tiket\.com|agoda|airbnb|garuda|citilink|lion air|airasia)/]
   ];
   var BULAN = { jan: 1, januari: 1, feb: 2, februari: 2, mar: 3, maret: 3, apr: 4, april: 4, mei: 5, may: 5, jun: 6, juni: 6, jul: 7, juli: 7, agu: 8, agt: 8, agustus: 8, aug: 8, sep: 9, sept: 9, september: 9, okt: 10, oktober: 10, oct: 10, nov: 11, november: 11, des: 12, desember: 12, dec: 12 };
@@ -106,7 +106,44 @@
     var merchant = findMerchant(t);
     return { amount: amount, merchant: merchant, date: findDate(t), time: findTime(t), wallet: findWallet(t), cat: guessCat(t, merchant, learned) };
   }
-  var api = { money: money, toNumber: toNumber };
+  // Daftar pesanan marketplace (misalnya screenshot Pesanan Saya di Shopee): satu baris per "Total N produk".
+  var STATUS = /\s*(belum bayar|dikemas|dikirim|diterima|selesai|dibatalkan|pengembalian|menunggu)\s*$/i;
+  var JUNK = /^(pesanan saya|semua|belum bayar|dikemas|dikirim|selesai|lihat semua|hubungi penjual|lacak|nilai|ajukan pengembalian|kamu mungkin juga suka|beli lagi|tampilkan rincian|chat|batalkan pesanan)\b|estimasi tiba|pesanan (telah|akan)|^\W*$/i;
+  function tabLine(l) { var n = (l.match(/belum bayar|dikemas|dikirim|selesai|pengembalia|semua/gi) || []).length; return n >= 2; }
+  function cleanShop(l) {
+    return tidy(l.replace(STATUS, '').replace(/\b(mall|ori|star\+?|star|live|preferred|official\s*$)\b/gi, ' ').replace(/[|•·®]+/g, ' ').replace(/^\W+|\W+$/g, '')) || '';
+  }
+  function orders(raw, learned) {
+    var t = String(raw || '').replace(/\r/g, '');
+    var lines = t.split('\n').map(function (l) { return l.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+    var out = [], start = 0;
+    var isShopee = /shopee|pesanan saya|total \d+ produk/i.test(t);
+    for (var i = 0; i < lines.length; i++) {
+      var m = lines[i].match(/total\s*(\d+)\s*produk\s*:?\s*(?:rp\.?|idr)?\s*([\d][\d.,]*\d|\d)/i);
+      if (!m) continue;
+      var block = lines.slice(start, i), shop = '', status = '', item = '', si = -1;
+      for (var j = 0; j < block.length; j++) {
+        var sm = block[j].match(STATUS);
+        if (sm && block[j].length > sm[0].length + 2 && !tabLine(block[j])) { shop = cleanShop(block[j]); status = sm[1].toLowerCase(); si = j; }
+      }
+      var cands = [], vi = -1;
+      for (var k = si + 1; k < block.length; k++) {
+        var l = block[k];
+        if (/\bx\s?\d+\s*$/i.test(l) && vi < 0) { vi = cands.length; continue; }
+        if (JUNK.test(l) || tabLine(l) || /(rp\.?|idr)\s*\d/i.test(l) || !/[a-z]{3,}/i.test(l)) continue;
+        cands.push(l);
+      }
+      item = (vi > 0 ? cands[vi - 1] : cands[0]) || '';
+      item = item.replace(/\s*(\.{2,}|…)\s*$/, '').slice(0, 80);
+      var total = toNumber(m[2]);
+      var who = item + ' ' + shop, kd = KEYS.filter(function (x) { return x[0] === 'Kebutuhan diri'; })[0];
+      if (total > 0) out.push({ shop: shop, item: item, count: Number(m[1]) || 1, total: total, status: status,
+        cat: kd && kd[1].test(who.toLowerCase()) ? 'Kebutuhan diri' : guessCat(who, '', learned), unpaid: status === 'belum bayar' });
+      start = i + 1;
+    }
+    return { market: isShopee ? 'Shopee' : 'Belanja online', list: out, wallet: isShopee ? 'Dompet digital' : findWallet(t) };
+  }
+  var api = { money: money, orders: orders, toNumber: toNumber };
   root.EDParse = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : this);
