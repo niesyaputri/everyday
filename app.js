@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.7.1';
+  const VERSION = '1.7.2';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -267,7 +267,7 @@
     $('#view').innerHTML = fn();
     $('#top').innerHTML = topBar(v);
     $('#nav').innerHTML = navHtml(v);
-    paintSync(); hydratePhotos();
+    paintSync(); hydratePhotos(); dateHints($('#view'));
     if (S.renderAfter) { const f = S.renderAfter; S.renderAfter = null; f(); }
   }
   function topBar(v) {
@@ -964,7 +964,7 @@
   }
   function exForm(x) {
     const isNew = !x; x = x || { id: '', who: S.cfg.user, kind: 'Jalan kaki', minutes: 30, date: todayStr(), note: '' };
-    const body = (isNew ? field('Siapa', pickHtml('who', people(), [x.who], true)) : field('Siapa', '<div class="pick"><button type="button" class="on ' + role(x.who) + '">' + esc(x.who) + '</button></div>')) +
+    const body = (isNew ? whoFold(people(), [x.who], false) : field('Siapa', '<div class="pick"><button type="button" class="on ' + role(x.who) + '">' + esc(x.who) + '</button></div>')) +
       field('Jenis olahraga', pickHtml('kind', EX_KINDS, x.kind)) +
       '<div class="f2">' + field('Durasi dalam menit', inp('minutes', x.minutes, 'text', '30', ' inputmode="numeric"')) + field('Tanggal', inp('date', x.date, 'date')) + '</div>' +
       '<div class="chips">' + [15, 30, 45, 60].map((m) => '<button class="chip" data-act="ex-min" data-v="' + m + '">' + m + ' menit</button>').join('') + '</div>' +
@@ -997,8 +997,8 @@
     return '<div class="card glass">' + head2 + c + '</div>';
   }
   function habitForm(hb, name) {
-    const isNew = !hb; hb = hb || { id: uid('H'), name: name || '', who: [fam().A, fam().B], createdAt: nowIso() };
-    const body = field('Kebiasaan', inp('name', hb.name, 'text', 'Contoh: minum 8 gelas air')) + field('Untuk siapa', pickHtml('who', people(), hb.who || [], true)) +
+    const isNew = !hb; hb = hb || { id: uid('H'), name: name || '', who: [S.cfg.user], createdAt: nowIso() };
+    const body = field('Kebiasaan', inp('name', hb.name, 'text', 'Contoh: minum 8 gelas air')) + whoFold(people(), hb.who || [S.cfg.user], !isNew && !((hb.who || []).length === 1 && hb.who[0] === S.cfg.user)) +
       '<div class="muted">Setiap orang mencentang kebiasaannya sendiri. Kebiasaan anak bisa dicentang oleh orang tua.</div>' +
       '<button class="btn" data-act="habit-save">Simpan</button>' + (!isNew ? '<button class="btn danger" data-act="habit-del">Hapus</button>' : '');
     openSheet(isNew ? 'Tambah kebiasaan' : 'Ubah kebiasaan', body);
@@ -1391,6 +1391,15 @@
     $('#sheet').innerHTML = '<div class="grab"></div><div class="sheet-head"><h3>' + esc(title) + '</h3><button class="circle glass" data-act="close" aria-label="Tutup">✕</button></div>' + body;
     $('#sheet-wrap').hidden = false; $('#sheet').scrollTop = 0; document.body.classList.add('sheet-open');
     if (onReady) onReady($('#sheet'));
+    dateHints($('#sheet'));
+  }
+  function dateHints(root) {
+    $$('input[type="date"]', root).forEach((el) => {
+      if (el.dataset.hint) return; el.dataset.hint = '1';
+      const h = document.createElement('div'); h.className = 'muted date-hint'; el.insertAdjacentElement('afterend', h);
+      const paint = () => { h.textContent = /^\d{4}-\d{2}-\d{2}$/.test(el.value) ? fmtLong(el.value) : ''; };
+      el.addEventListener('input', paint); el.addEventListener('change', paint); paint();
+    });
   }
   function closeSheet() { $('#sheet-wrap').hidden = true; $('#sheet').innerHTML = ''; document.body.classList.remove('sheet-open'); if (window.scrollX) window.scrollTo(0, window.scrollY); }
   function confirmBox(title, text, yes, onYes, danger) {
@@ -1404,6 +1413,9 @@
   function pickHtml(name, opts, val, multi) {
     const vals = multi ? (val || []) : [val];
     return '<div class="pick" data-pick="' + name + '"' + (multi ? ' data-multi="1"' : '') + '>' + opts.map((o) => '<button type="button" class="' + (['A', 'B'].indexOf(role(o)) >= 0 ? role(o) : '') + (vals.indexOf(o) >= 0 ? ' on' : '') + '" data-v="' + esc(o) + '">' + esc(o) + '</button>').join('') + '</div>';
+  }
+  function whoFold(opts, val, open) {
+    return '<details class="whofold"' + (open ? ' open' : '') + '><summary>Untuk ' + esc((val || []).join(' dan ') || S.cfg.user) + '. Ketuk untuk menambah atau mengganti orang</summary><div style="margin-top:10px">' + pickHtml('who', opts, val, true) + '</div></details>';
   }
   function pickVal(root, name) {
     const p = $('[data-pick="' + name + '"]', root); const on = $$('button.on', p).map((b) => b.dataset.v);
