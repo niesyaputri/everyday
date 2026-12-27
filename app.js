@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.7.0';
+  const VERSION = '1.7.1';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -93,10 +93,10 @@
     return { id: 'WB-' + f.id, name: fullWords(f.id_name), keys: (f.id_name + '|' + f.keys + '|' + f.en_name).toLowerCase(), cat: GROUP_WB[f.group] || 'Hidangan', id100: true,
       k100: f.kcal / g * 100, p100: f.protein / g * 100, c100: f.carbs / g * 100, f100: f.fat / g * 100, opts: [{ label: fullWords(f.id_portion), g: g }], wb: true };
   }).concat((window.ED_FOODDB || []).filter((r) => !r[8]).map((r) => {
-    const opts = [{ label: r[10] && r[10] !== '100 gram' ? r[10] : '100 gram', g: r[11] || 100 }];
-    (r[12] || []).forEach((o) => { if (!opts.some((x) => x.label === o[0])) opts.push({ label: o[0], g: o[1] }); });
+    const opts = [{ label: r[10] && r[10] !== '100 gram' ? fullWords(r[10]) : '100 gram', g: r[11] || 100 }];
+    (r[12] || []).forEach((o) => { const lb = fullWords(o[0]); if (!opts.some((x) => x.label === lb)) opts.push({ label: lb, g: o[1] }); });
     if (!opts.some((x) => x.label === '100 gram')) opts.push({ label: '100 gram', g: 100 });
-    return { id: r[0], name: r[1], keys: (r[1] + '|' + r[7] + '|' + r[2]).toLowerCase(), cat: r[2], id100: !!r[9], k100: r[3], p100: r[4] || 0, c100: r[5] || 0, f100: r[6] || 0, opts: opts };
+    return { id: r[0], name: fullWords(r[1]), keys: (r[1] + '|' + r[7] + '|' + r[2]).toLowerCase(), cat: r[2], id100: !!r[9], k100: r[3], p100: r[4] || 0, c100: r[5] || 0, f100: r[6] || 0, opts: opts };
   }));
   function findFoods(q) {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -880,12 +880,22 @@
     const isNew = !x; const mon = mondayOf(x ? x.date : day || todayStr());
     x = x || { id: uid('W'), date: day || todayStr(), slot: slot || 'Makan malam', menu: '', bahan: '', note: '' };
     const days = []; for (let i = 0; i < 7; i++) { const d = addDays(mon, i); days.push([d, fmtMid(d)]); }
-    const body = field('Menu', inp('menu', x.menu, 'text', 'Contoh: sop ayam dan perkedel')) + field('Waktu makan', pickHtml('slot', PLAN_SLOTS, x.slot)) +
+    const body = '<div class="f"><label>Menu</label><input class="in" name="menu" type="search" placeholder="Contoh: soto ayam, sop ayam dan perkedel" autocomplete="off" value="' + esc(x.menu) + '"><div class="muted" id="plan-food-hint">' + (x.foodId ? 'Dari daftar makanan, kira-kira ' + num(x.kcal).toLocaleString('id-ID') + ' kalori per porsi' : 'Ketik untuk mencari dari ' + FOODS.length.toLocaleString('id-ID') + ' makanan, atau tulis menu sendiri') + '</div></div>' +
+      '<div id="plan-food-list" style="display:flex;flex-direction:column;gap:8px"></div>' + field('Waktu makan', pickHtml('slot', PLAN_SLOTS, x.slot)) +
       field('Hari', sel('date', days, x.date)) + field('Bahan yang perlu dibeli', area('bahan', x.bahan, 'Contoh: ayam, wortel, kentang, seledri')) +
       '<div class="muted">Pisahkan bahan dengan koma. Bahan bisa dikirim ke daftar belanja dari halaman Meal planner.</div>' + field('Catatan', inp('note', x.note, 'text', 'Contoh: masak sore')) +
       '<button class="btn" data-act="plan-save">Simpan</button>' + (!isNew ? '<div class="btns"><button class="btn ghost" data-act="plan-eat">Catat ke jurnal makan</button><button class="btn danger" data-act="plan-del">Hapus</button></div>' : '');
-    openSheet(isNew ? 'Tambah menu' : 'Ubah menu', body, (r) => { if (isNew) setTimeout(() => { const el = $('[name="menu"]', r); if (el) el.focus(); }, 200); });
     S.formPlan = x;
+    openSheet(isNew ? 'Tambah menu' : 'Ubah menu', body, (r) => {
+      const q = $('[name="menu"]', r);
+      q.addEventListener('input', () => {
+        S.formPlan.foodId = ''; S.formPlan.kcal = '';
+        $('#plan-food-hint', r).textContent = 'Ketik untuk mencari dari ' + FOODS.length.toLocaleString('id-ID') + ' makanan, atau tulis menu sendiri';
+        const res = findFoods(q.value.trim()).slice(0, 6);
+        $('#plan-food-list', r).innerHTML = res.map((f) => '<button class="row glass" style="border-radius:18px;padding:10px" data-act="plan-food" data-id="' + esc(f.id) + '">' + tic(/minum/i.test(f.cat) ? 'air' : /buah|sayur/i.test(f.cat) ? 'grocery' : 'makan', 36) + '<span class="t"><b>' + esc(f.name) + '</b><small>' + esc(f.opts[0].label) + ' · ' + esc(f.cat) + '</small></span><span class="amt">' + Math.round(f.k100 * f.opts[0].g / 100) + ' kalori</span></button>').join('');
+      });
+      if (isNew) setTimeout(() => { if (q.isConnected) q.focus(); }, 200);
+    });
   }
   function planText(mon) {
     const L = ['*Menu ' + weekLabel(mon) + '*'];
@@ -1379,10 +1389,10 @@
   /* ============ 8. PANEL BAWAH (FORM) ============ */
   function openSheet(title, body, onReady) {
     $('#sheet').innerHTML = '<div class="grab"></div><div class="sheet-head"><h3>' + esc(title) + '</h3><button class="circle glass" data-act="close" aria-label="Tutup">✕</button></div>' + body;
-    $('#sheet-wrap').hidden = false; $('#sheet').scrollTop = 0;
+    $('#sheet-wrap').hidden = false; $('#sheet').scrollTop = 0; document.body.classList.add('sheet-open');
     if (onReady) onReady($('#sheet'));
   }
-  function closeSheet() { $('#sheet-wrap').hidden = true; $('#sheet').innerHTML = ''; }
+  function closeSheet() { $('#sheet-wrap').hidden = true; $('#sheet').innerHTML = ''; document.body.classList.remove('sheet-open'); if (window.scrollX) window.scrollTo(0, window.scrollY); }
   function confirmBox(title, text, yes, onYes, danger) {
     $('#dialog').innerHTML = '<h3>' + esc(title) + '</h3><p>' + esc(text) + '</p><div class="btns"><button class="btn ghost" data-act="dlg-no">Batal</button><button class="btn' + (danger ? ' danger' : '') + '" data-act="dlg-yes">' + esc(yes) + '</button></div>';
     $('#dialog-wrap').hidden = false; S.dlgYes = onYes;
@@ -1595,7 +1605,8 @@
     S.formMeal = Object.assign({}, m);
     S.mealPick = m.foodId ? FOODS.find((f) => f.id === m.foodId || f.id === 'WB-' + m.foodId) : null;
     S.mealOpt = S.mealPick ? Math.max(0, S.mealPick.opts.findIndex((o) => o.label === m.portion)) : 0;
-    const body = (isNew ? field('Untuk siapa', pickHtml('who', [fam().A, fam().B], [m.who], true)) : field('Untuk', '<div class="pick"><button type="button" class="on ' + role(m.who) + '">' + esc(m.who) + '</button></div>')) +
+    const other = S.cfg.user === fam().A ? fam().B : fam().A;
+    const body = (isNew ? '' : (m.who !== S.cfg.user ? field('Catatan milik', '<div class="pick"><button type="button" class="on ' + role(m.who) + '">' + esc(m.who) + '</button></div>') : '')) +
       field('Waktu makan', pickHtml('slot', SLOTS, m.slot)) +
       '<div class="f"><label>Cari makanan</label><input class="in" name="q" type="search" placeholder="Contoh: nasi, soto ayam, pisang" autocomplete="off" value="' + esc(isNew ? '' : m.name) + '"><div class="muted">' + FOODS.length.toLocaleString('id-ID') + ' makanan dan minuman</div></div>' +
       '<div id="food-list" style="display:flex;flex-direction:column;gap:8px"></div>' +
@@ -1603,6 +1614,7 @@
       '<details' + (m.foodId || isNew ? '' : ' open') + '><summary style="font-size:14px;font-weight:700;cursor:pointer">Makanan tidak ada di daftar</summary><div class="f2" style="margin-top:10px">' + field('Nama makanan', inp('cname', m.foodId ? '' : m.name, 'text', 'Contoh: kue buatan sendiri')) + field('Kalori per porsi', inp('ckcal', m.foodId ? '' : (num(m.kcal) / (num(m.qty) || 1) || ''), 'text', '0', ' inputmode="numeric"')) + '</div></details>' +
       field('Jumlah porsi', '<div class="chips" style="align-items:center"><button class="chip" data-act="qty" data-v="-0.5">−</button><b id="qty" style="font-size:18px;min-width:48px;text-align:center">' + String(m.qty || 1).replace('.', ',') + '</b><button class="chip" data-act="qty" data-v="0.5">+</button><span id="kcal-total" class="muted"></span></div>') +
       field('Tanggal', inp('date', m.date, 'date')) +
+      (isNew && other ? '<label class="switch"><span>Makan bersama ' + esc(other) + ', catat juga untuknya</span><input type="checkbox" name="both" style="width:22px;height:22px"></label>' : '') +
       '<button class="btn" data-act="meal-save">Simpan</button>' + (!isNew ? '<button class="btn danger" data-act="meal-del">Hapus</button>' : '');
     openSheet(isNew ? 'Tambah makanan' : 'Ubah catatan makan', body, (r) => {
       const q = $('[name="q"]', r);
@@ -1958,10 +1970,18 @@
     if (!x.menu) { toast('Isi menunya dulu.'); return; }
     save('plan', x); S.planWeek = mondayOf(x.date); closeSheet(); toast('Menu ' + x.menu + ' tersimpan.');
   };
+  A['plan-food'] = (el) => {
+    const r = $('#sheet'); const f = FOODS.find((x) => x.id === el.dataset.id); if (!f) return;
+    $('[name="menu"]', r).value = f.name; $('#plan-food-list', r).innerHTML = '';
+    S.formPlan.foodId = f.id; S.formPlan.kcal = Math.round(f.k100 * f.opts[0].g / 100);
+    $('#plan-food-hint', r).textContent = 'Dari daftar makanan, kira-kira ' + S.formPlan.kcal.toLocaleString('id-ID') + ' kalori per porsi';
+  };
   A['plan-del'] = () => { removeRow('plan', S.formPlan.id); closeSheet(); };
   A['plan-eat'] = () => {
     const x = S.formPlan; closeSheet(); mealForm(null, x.date <= todayStr() ? x.date : todayStr());
     const r = $('#sheet'); $$('[data-pick="slot"] button', r).forEach((b) => b.classList.toggle('on', b.dataset.v === x.slot));
+    const pf = x.foodId && FOODS.find((f) => f.id === x.foodId);
+    if (pf) { S.mealPick = pf; S.mealOpt = 0; const q0 = $('[name="q"]', r); if (q0) q0.value = pf.name; $('#food-list', r).innerHTML = ''; paintPick(r); toast(pf.name + ' sudah terpilih. Periksa porsinya, lalu simpan.'); return; }
     const q = $('[name="q"]', r); if (q) { q.value = x.menu.split(/ dan |,/)[0].trim(); q.dispatchEvent(new Event('input', { bubbles: true })); }
     const cn = $('[name="cname"]', r); if (cn) cn.value = x.menu;
     toast('Pilih makanan yang paling cocok, atau isi kalorinya sendiri.');
@@ -2114,7 +2134,7 @@
     const base = { date: formVal(r, 'date') || todayStr(), slot: pickVal(r, 'slot') || slotNow(), qty: qty, foodId: p ? p.id : '', name: p ? p.name : cname, portion: p ? opt.label : '', grams: g || '', kcal: mealKcal(r),
       protein: p ? k(p.p100) : '', carbs: p ? k(p.c100) : '', fat: p ? k(p.f100) : '' };
     if (S.formMeal.id) save('meals', Object.assign({}, S.formMeal, base));
-    else { const ws = pickVal(r, 'who'); (ws.length ? ws : [S.cfg.user]).forEach((w) => save('meals', Object.assign({ id: uid('M'), who: w }, base))); }
+    else { const bx = $('[name="both"]', r); const ws = [S.cfg.user].concat(bx && bx.checked ? [S.cfg.user === fam().A ? fam().B : fam().A] : []); ws.forEach((w) => save('meals', Object.assign({ id: uid('M'), who: w }, base))); }
     S.mealDay = base.date; closeSheet(); toast(base.name + ' tercatat, ' + base.kcal.toLocaleString('id-ID') + ' kalori.');
   };
   A['meal-del'] = () => { removeRow('meals', S.formMeal.id); closeSheet(); };
