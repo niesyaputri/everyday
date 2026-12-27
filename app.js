@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.7.4';
+  const VERSION = '1.7.5';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -407,7 +407,7 @@
     const tx = txMonth(m, wf);
     let h = head('everyday.', 'Keuangan', 'Catatan pengeluaran ' + fam().A + ' dan ' + fam().B);
     h += '<div class="chips" style="justify-content:space-between;align-items:center"><button class="chip" data-act="month" data-v="-1">‹ ' + BULAN[toDate(addMonths(m, -1) + '-01').getMonth()] + '</button><b style="font-size:15px">' + monthName(m) + '</b><button class="chip" data-act="month" data-v="1"' + (m >= ym(todayStr()) ? ' disabled style="opacity:.4"' : '') + '>' + BULAN[toDate(addMonths(m, 1) + '-01').getMonth()] + ' ›</button></div>';
-    h += financeHero(m, wf);
+    h += '<div class="tapable" data-act="fin-detail" data-v="" role="button" aria-label="Lihat rincian pengeluaran bulan ini">' + financeHero(m, wf) + '</div>';
     h += chips(['Semua', 'Bersama', fam().A, fam().B], wf === 'Berdua' ? 'Bersama' : wf, 'fin-who');
     h += '<div class="grid3"><button class="quick glass" data-act="paste" data-v="text">' + icon('ngobrol', 44) + 'Paste teks</button><button class="quick glass" data-act="paste" data-v="photo">' + icon('ewallet', 44) + 'Foto invoice</button><button class="quick glass" data-act="tx-new">' + icon('todo', 44) + 'Ketik manual</button></div>';
     // per kategori
@@ -417,10 +417,11 @@
     const cats = Object.keys(byCat).sort((a, b) => byCat[b] - byCat[a]);
     cats.forEach((k) => {
       const l = num(lim[k]);
-      if (l) c += bar(k, money(byCat[k]) + ' dari ' + money(l), byCat[k] / l * 100, byCat[k] > l ? 'over' : '');
-      else c += bar(k, money(byCat[k]) + ' · ' + Math.round(byCat[k] / (total || 1) * 100) + ' persen', byCat[k] / (total || 1) * 100, k === 'Hiburan' ? 'pink' : '');
+      c += '<div class="tapable" data-act="fin-detail" data-v="' + esc(k) + '" role="button" aria-label="Lihat rincian ' + esc(k) + '">' +
+        (l ? bar(k, money(byCat[k]) + ' dari ' + money(l), byCat[k] / l * 100, byCat[k] > l ? 'over' : '') : bar(k, money(byCat[k]) + ' · ' + Math.round(byCat[k] / (total || 1) * 100) + ' persen', byCat[k] / (total || 1) * 100, k === 'Hiburan' ? 'pink' : '')) + '</div>';
     });
     if (!cats.length) c += '<div class="empty">Belum ada pengeluaran di ' + monthName(m) + '.</div>';
+    else c += '<div class="muted">Ketuk kategori atau angka total untuk melihat rinciannya.</div>';
     // per orang
     if (total && wf === 'Semua') {
       const p = sum(tx.filter((t) => t.who === fam().A)), f = sum(tx.filter((t) => t.who === fam().B)), b2 = sum(tx.filter((t) => t.who === 'Berdua'));
@@ -1471,13 +1472,14 @@
     S.orders = Object.assign({}, o, { source: source });
     const n = o.list.length;
     box.innerHTML = '<div class="card glass">' + h2('Terbaca ' + n + ' pesanan ' + o.market, '', 'centang yang mau disimpan') +
-      o.list.map((x, i) => '<div class="ord"><label class="ord-top"><input type="checkbox" name="ord-' + i + '"' + (x.unpaid || x.dup ? '' : ' checked') + '><span class="t"><b>' + esc(x.shop || o.market) + '</b><small>' + esc(x.item || 'Barang tidak terbaca') + (x.count > 1 ? ', ' + x.count + ' produk' : '') + '</small>' +
-        (x.unpaid ? '<small class="ord-warn">Belum dibayar</small>' : x.dup ? '<small class="ord-warn">Sepertinya sudah pernah dicatat</small>' : '') + '</span><span class="amt">' + rupiah(x.total) + '</span></label>' +
-        sel('ocat-' + i, CATS.map((c) => c[0]), x.cat) + '</div>').join('') +
+      o.list.map((x, i) => '<div class="ord"><label class="ord-top"><input type="checkbox" name="ord-' + i + '"' + (x.unpaid || x.dup ? '' : ' checked') + '><span class="t"><b>Pesanan ' + (i + 1) + (x.count > 1 ? ', ' + x.count + ' produk' : '') + '</b>' +
+        (x.unpaid ? '<small class="ord-warn">Belum dibayar</small>' : x.dup ? '<small class="ord-warn">Sepertinya sudah pernah dicatat</small>' : '<small>Periksa dan rapikan tulisannya kalau perlu</small>') + '</span></label>' +
+        field('Toko', inp('oshop-' + i, x.shop, 'text', 'Nama toko')) + field('Barang', inp('oitem-' + i, x.item, 'text', 'Contoh: lip cream')) +
+        '<div class="f2">' + field('Jumlah', inp('oamt-' + i, x.total ? x.total.toLocaleString('id-ID') : '', 'text', 'Rp0', ' inputmode="numeric"')) + field('Kategori', sel('ocat-' + i, CATS.map((c) => c[0]), x.cat)) + '</div></div>').join('') +
       '<div class="f2">' + field('Tanggal', inp('odate', todayStr(), 'date')) + field('Dompet', sel('owallet', WALLETS(), o.wallet)) + '</div>' +
       '<div class="muted">Layar Pesanan Saya tidak menampilkan tanggal beli, jadi tanggalnya diisi hari ini. Ganti kalau perlu. Pesanan yang belum dibayar atau sepertinya sudah tercatat tidak dicentang.</div></div>' +
       '<button class="btn" data-act="orders-save">Simpan pesanan yang dicentang</button>';
-    dateHints(box);
+    dateHints(box); o.list.forEach((x, i) => moneyInput(box, 'oamt-' + i));
   }
   function showParsed(r, text, source) {
     const o = EDParse.orders ? EDParse.orders(text, learned()) : { list: [] };
@@ -1827,6 +1829,23 @@
   A.fab = fabMenu;
   // pengeluaran
   A['tx-new'] = () => txForm();
+  A['fin-detail'] = (el) => {
+    const m = S.month || ym(todayStr()); const wf = S.finWho; const cat = el.dataset.v || '';
+    const all = txMonth(m, wf); const tx = cat ? all.filter((t) => (t.cat || 'Lainnya') === cat) : all;
+    const who = !wf || wf === 'Semua' ? '' : ' oleh ' + wf;
+    let b = '<div class="parsed" style="font-size:15px"><span><b>' + tx.length + ' catatan' + esc(who) + '</b></span><b>' + money(sum(tx)) + '</b></div>';
+    if (!cat && tx.length) {
+      const by = {}; tx.forEach((t) => { const k = t.cat || 'Lainnya'; by[k] = (by[k] || 0) + num(t.amount); });
+      b += '<div class="card glass">' + h2('Per kategori', 'laporan') + Object.keys(by).sort((a, c) => by[c] - by[a]).map((k) => row(catIcon(k), k, Math.round(by[k] / (sum(tx) || 1) * 100) + ' persen', money(by[k]), 'fin-detail', ' data-v="' + esc(k) + '"')).join('') + '</div>';
+    }
+    let lastD = ''; let l = '';
+    tx.slice().sort((a, c) => (c.date + (c.updatedAt || '')).localeCompare(a.date + (a.updatedAt || ''))).forEach((x) => {
+      if (x.date !== lastD) { l += '<div class="muted" style="font-weight:700;margin-top:4px">' + fmtMid(x.date) + '</div>'; lastD = x.date; }
+      l += row(catIcon(x.cat), x.note || x.cat, [x.cat, x.wallet, x.who].filter(Boolean).join(' · '), '-' + money(x.amount), 'tx-open', ' data-id="' + x.id + '"');
+    });
+    b += '<div class="card glass">' + h2('Daftar catatan', 'laporan') + (l || '<div class="empty">Belum ada catatan.</div>') + '<div class="muted">Ketuk catatan untuk mengubah atau menghapusnya.</div></div>';
+    openSheet((cat || 'Pengeluaran') + ', ' + monthName(m), b);
+  };
   A['tx-open'] = (el) => { const x = byId('tx', el.dataset.id); if (x) txForm(x); };
   A['tx-save'] = () => { const r = $('#sheet'); const x = txFromForm(r); if (!x.amount) { toast('Isi jumlah yang keluar dulu.'); return; } if (S.formTx.source !== 'Ketik manual' && S.formTx.merchant && S.formTx.cat !== x.cat) learn(S.formTx.merchant, x.cat); save('tx', x); closeSheet(); toast('Tersimpan ' + rupiah(x.amount) + ' untuk ' + x.cat + '.'); };
   A['tx-del'] = () => confirmBox('Hapus catatan ini?', 'Catatan pengeluaran ini hilang dari HP kalian berdua.', 'Hapus', () => { removeRow('tx', S.formTx.id); closeSheet(); toast('Catatan dihapus.'); }, true);
@@ -1842,9 +1861,12 @@
     let n = 0, tot = 0;
     o.list.forEach((x, i) => {
       const cb = $('[name="ord-' + i + '"]', r); if (!cb || !cb.checked) return;
-      const cat = formVal(r, 'ocat-' + i) || x.cat || 'Lainnya';
-      save('tx', { id: uid('T'), amount: x.total, cat: cat, who: S.cfg.user, wallet: wallet, date: date, note: o.market + ': ' + [x.shop, x.item].filter(Boolean).join(', ').slice(0, 120), special: '', source: o.source, merchant: o.market });
-      n++; tot += x.total;
+      const cat = formVal(r, 'ocat-' + i) || x.cat || 'Lainnya'; const amt = num(formVal(r, 'oamt-' + i));
+      if (!amt) return;
+      const shop = formVal(r, 'oshop-' + i), item = formVal(r, 'oitem-' + i);
+      save('tx', { id: uid('T'), amount: amt, cat: cat, who: S.cfg.user, wallet: wallet, date: date, note: o.market + ': ' + [shop, item].filter(Boolean).join(', ').slice(0, 120), special: '', source: o.source, merchant: o.market });
+      if (shop) learn(shop, cat);
+      n++; tot += amt;
     });
     if (!n) { toast('Centang dulu pesanan yang mau disimpan.'); return; }
     closeSheet(); toast(n + ' pesanan tersimpan, total ' + rupiah(tot) + '.');

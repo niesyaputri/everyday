@@ -237,3 +237,6 @@ body.veil{background:#F4F2FD}
 .ord-top .t b{display:block;font-size:14px;font-weight:700}
 .ord-top .t small{display:block;font-size:12px;color:var(--ink2)}
 .ord-warn{color:var(--pink-ink)!important;font-weight:700}
+.tapable{cursor:pointer;-webkit-user-select:none;user-select:none}
+.tapable:active{opacity:.85}
+.ord .f{gap:4px}

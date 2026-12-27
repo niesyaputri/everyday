@@ -109,6 +109,20 @@
   // Daftar pesanan marketplace (misalnya screenshot Pesanan Saya di Shopee): satu baris per "Total N produk".
   var STATUS = /\s*(belum bayar|dikemas|dikirim|diterima|selesai|dibatalkan|pengembalian|menunggu)\s*$/i;
   var JUNK = /^(pesanan saya|semua|belum bayar|dikemas|dikirim|selesai|lihat semua|hubungi penjual|lacak|nilai|ajukan pengembalian|kamu mungkin juga suka|beli lagi|tampilkan rincian|chat|batalkan pesanan)\b|estimasi tiba|pesanan (telah|akan)|^\W*$/i;
+  function cleanItem(s, shop) {
+    s = String(s || '').replace(/[\u2018\u2019\u201C\u201D]/g, "'").trim();
+    var low = s.toLowerCase();
+    // potong teks gambar produk di depan: mulai dari NEW!, atau dari nama merek toko
+    var cut = -1, nw = low.search(/\bnew!?\s/);
+    if (nw > 0 && nw <= 30) cut = nw;
+    var brand = String(shop || '').split(/\s+/).filter(function (w) { return w.length >= 3 && !/^(official|shop|store|indonesia|mall|ori)$/i.test(w); })[0];
+    if (brand) { var bi = low.indexOf(brand.toLowerCase()); if (bi > 0 && bi <= 30 && (cut < 0 || bi < cut)) cut = bi; }
+    if (cut > 0) s = s.slice(cut);
+    // buang potongan pendek atau simbol di awal, misalnya ". ~", "=a 24"
+    var w = s.split(/\s+/);
+    while (w.length > 2 && !/^[A-Za-z][A-Za-z'\-!]{2,}/.test(w[0])) w.shift();
+    return w.join(' ').replace(/^[^A-Za-z0-9]+/, '').trim();
+  }
   function tabLine(l) { var n = (l.match(/belum bayar|dikemas|dikirim|selesai|pengembalia|semua/gi) || []).length; return n >= 2; }
   function cleanShop(l) {
     return tidy(l.replace(STATUS, '').replace(/\b(mall|ori|star\+?|star|live|preferred|official\s*$)\b/gi, ' ').replace(/[|•·®]+/g, ' ').replace(/^\W+|\W+$/g, '')) || '';
@@ -134,11 +148,11 @@
         cands.push(l);
       }
       item = (vi > 0 ? cands[vi - 1] : cands[0]) || '';
-      item = item.replace(/\s*(\.{2,}|…)\s*$/, '').slice(0, 80);
+      item = cleanItem(item.replace(/\s*(\.{2,}|…)\s*$/, ''), shop).slice(0, 80);
       var total = toNumber(m[2]);
       var who = item + ' ' + shop, kd = KEYS.filter(function (x) { return x[0] === 'Kebutuhan diri'; })[0];
       if (total > 0) out.push({ shop: shop, item: item, count: Number(m[1]) || 1, total: total, status: status,
-        cat: kd && kd[1].test(who.toLowerCase()) ? 'Kebutuhan diri' : guessCat(who, '', learned), unpaid: status === 'belum bayar' });
+        cat: (learned && shop && learned[shop.toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 40)]) || (kd && kd[1].test(who.toLowerCase()) ? 'Kebutuhan diri' : guessCat(who, '', learned)), unpaid: status === 'belum bayar' });
       start = i + 1;
     }
     return { market: isShopee ? 'Shopee' : 'Belanja online', list: out, wallet: isShopee ? 'Dompet digital' : findWallet(t) };
