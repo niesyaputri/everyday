@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.7.2';
+  const VERSION = '1.7.3';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1455,14 +1455,13 @@
     const body = '<div class="seg glass"><button type="button" class="' + (mode === 'text' ? 'on' : '') + '" data-act="paste" data-v="text">Paste teks</button><button type="button" class="' + (mode === 'photo' ? 'on' : '') + '" data-act="paste" data-v="photo">Foto invoice</button><button type="button" data-act="tx-new">Ketik manual</button></div>' +
       (mode === 'text'
         ? '<div class="f"><label>Teks yang di-paste</label>' + area('raw', '', 'Salin notifikasi bank, dompet digital, atau pesan WhatsApp, lalu paste di sini') + '</div><button class="chip" data-act="clip" style="align-self:flex-start">Paste dari clipboard</button>'
-        : '<div class="f"><label>Foto invoice atau struk</label><label class="btn ghost" style="cursor:pointer">Ambil atau pilih foto<input type="file" accept="image/*" capture="environment" name="photo" hidden></label><div id="ocr-state" class="muted"></div><img id="ocr-img" alt="" style="display:none;max-width:100%;border-radius:16px"></div>' + '<textarea class="in" name="raw" hidden></textarea>') +
+        : '<div class="f"><label>Foto invoice atau struk</label><div class="btns"><label class="btn ghost" style="cursor:pointer;flex:1">Pilih dari galeri<input type="file" accept="image/*" name="photo" hidden></label><label class="btn ghost" style="cursor:pointer;flex:1">Ambil foto<input type="file" accept="image/*" capture="environment" name="photo" hidden></label></div><div class="muted">Bisa foto struk, atau screenshot bukti bayar dari galeri.</div><div id="ocr-state" class="muted"></div><img id="ocr-img" alt="" style="display:none;max-width:100%;border-radius:16px"></div>' + '<textarea class="in" name="raw" hidden></textarea>') +
       '<div id="parsed"></div>' +
       '<div class="muted" style="text-align:center">everyday. tidak terhubung ke akun bank atau dompet digital. Semua lewat paste teks atau foto invoice.</div>';
     openSheet(mode === 'text' ? 'Paste teks' : 'Foto invoice', body, (r) => {
       const ta = $('[name="raw"]', r);
       if (mode === 'text') { ta.addEventListener('input', () => showParsed(r, ta.value, 'Paste teks')); setTimeout(() => { if (ta.isConnected) ta.focus(); }, 200); }
-      const ph = $('[name="photo"]', r);
-      if (ph) ph.addEventListener('change', () => { if (ph.files[0]) readPhoto(r, ph.files[0]); });
+      $$('[name="photo"]', r).forEach((ph) => ph.addEventListener('change', () => { if (ph.files[0]) readPhoto(r, ph.files[0]); ph.value = ''; }));
     });
   }
   function showParsed(r, text, source) {
