@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.8.2';
+  const VERSION = '1.8.3';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -33,9 +33,16 @@
     const r = (S.data.settings || []).find((x) => x.id === 'family' && !x.deleted);
     const f = r || (S.cfg && S.cfg.fam) || {};
     const kids = Array.isArray(f.kids) ? f.kids : String(f.kids || '').split(',').map((x) => x.trim()).filter(Boolean);
-    return { A: f.A || 'Saya', B: f.B || 'Pasangan', kids: kids };
+    return { A: f.A || 'Saya', B: f.A ? String(f.B || '').trim() : 'Pasangan', kids: kids };
   }
-  function role(w) { const f = fam(); return w === f.A ? 'A' : w === f.B ? 'B' : w === 'Berdua' ? 'Both' : 'K'; }
+  // Versi 1.8.3: nama pasangan opsional, untuk yang memakai everyday. sendiri. Pasangan bisa ditambah nanti di Pengaturan.
+  const duo = () => !!fam().B;
+  const adults = () => [fam().A, fam().B].filter(Boolean);
+  const famName = () => duo() ? fam().A + ' dan ' + fam().B : fam().A;
+  const DW = () => duo() ? 'Rekening bersama' : 'Rekening';
+  const wal = (w) => (!duo() && w === 'Rekening bersama') ? 'Rekening' : w;
+  const berdua = (yes, no) => duo() ? yes : (no || '');
+  function role(w) { const f = fam(); return w === f.A ? 'A' : f.B && w === f.B ? 'B' : w === 'Berdua' ? 'Both' : 'K'; }
   function emptyData() { const d = {}; TABLES.forEach((t) => { d[t] = []; }); return d; }
   function persist() { store.set('data', S.data); store.set('queue', S.queue); }
 
@@ -68,9 +75,9 @@
     ['Kebutuhan diri', 'kebutuhan-diri'], ['Asuransi', 'asuransi'], ['Installment', 'iuran'], ['Perawatan mobil', 'servis-mobil'], ['Liburan', 'travel'], ['Lainnya', 'lainnya']
   ];
   const catIcon = (c) => (CATS.find((x) => x[0] === c) || CATS[CATS.length - 1])[1];
-  const WHO = () => [fam().A, fam().B, 'Berdua'];
-  const WALLETS = () => ['Rekening bersama', 'Rekening ' + fam().A, 'Rekening ' + fam().B, 'Dompet digital', 'Tunai', 'Kartu kredit'];
-  const AG_WHO = () => [fam().A, fam().B, 'Berdua'].concat(fam().kids);
+  const WHO = () => duo() ? [fam().A, fam().B, 'Berdua'] : [fam().A];
+  const WALLETS = () => duo() ? ['Rekening bersama', 'Rekening ' + fam().A, 'Rekening ' + fam().B, 'Dompet digital', 'Tunai', 'Kartu kredit'] : ['Rekening', 'Dompet digital', 'Tunai', 'Kartu kredit'];
+  const AG_WHO = () => WHO().concat(fam().kids);
   const AG_CATS = ['Keluarga', 'Sekolah', 'Keluarga besar', 'Pekerjaan', 'Pribadi', 'Lainnya'];
   const FAM_CATS = ['Keluarga', 'Sekolah', 'Keluarga besar'];
   const DRESS = ['Batik', 'Pakaian sipil lengkap', 'Formal', 'Smart casual', 'Seragam', 'Bebas', 'Lainnya'];
@@ -350,7 +357,7 @@
     const menu = list('plan').filter((x) => x.date === t);
     if (menu.length) h += '<div class="card glass">' + h2('Menu hari ini', 'meal-planner', '<button data-act="liv-go" data-v="Meal planner">Lihat seminggu</button>') + PLAN_SLOTS.map((sl) => menu.filter((x) => x.slot === sl).map((x) => row(SLOT_ICON[sl], x.menu, sl, '', 'plan-open', ' data-id="' + x.id + '"')).join('')).join('') + '</div>';
     // to-do
-    let td = h2('To-do berdua', 'todo', open.length + ' tersisa');
+    let td = h2(berdua('To-do berdua', 'To-do'), 'todo', open.length + ' tersisa');
     open.sort(todoSort).slice(0, 5).forEach((x) => { td += todoRow(x); });
     if (!open.length) td += '<div class="empty">Semua to-do sudah selesai.</div>';
     td += '<div class="chips"><button class="chip" data-act="todo-new">Tambah to-do</button></div>';
@@ -368,7 +375,7 @@
   // ---------- The Foundation
   VIEWS.foundation = function () {
     const t = todayStr(); const m = ym(t);
-    let h = head('Semua menu', 'Rumah tangga', 'Dasar rumah tangga ' + fam().A + ' dan ' + fam().B);
+    let h = head('Semua menu', 'Rumah tangga', 'Dasar rumah tangga ' + famName());
     h += '<a href="#finance" style="text-decoration:none;color:#fff">' + financeHero(m) + '</a>';
     // minggu ini
     const d0 = toDate(t); const mon = addDays(t, -((d0.getDay() + 6) % 7));
@@ -381,14 +388,14 @@
     let tp = h2('Tanggal penting', 'agenda-keluarga', '30 hari ke depan');
     up.slice(0, 5).forEach((x) => { const n = daysBetween(t, x.on); tp += row(x.d.kind === 'Ulang tahun pernikahan' ? 'kenangan' : 'hiburan', dateLabel(x.d, x.on), fmtMid(x.on), n <= 1 ? '<span style="color:#A8406A">' + relDay(n) + '</span>' : n + ' hari', 'date-open', ' data-id="' + x.d.id + '"'); });
     if (!up.length) tp += '<div class="empty">Belum ada tanggal penting dalam 30 hari ke depan.</div>';
-    tp += '<div class="muted">Ulang tahun ' + esc([fam().A, fam().B].concat(fam().kids).join(', ')) + ', orang tua, dan ulang tahun pernikahan diingatkan 7 hari dan 1 hari sebelumnya.</div><div class="chips"><button class="chip" data-act="date-new">Tambah tanggal penting</button><button class="chip" data-act="dates-all">Lihat semua</button></div>';
+    tp += '<div class="muted">Ulang tahun ' + esc(adults().concat(fam().kids).join(', ')) + ', orang tua, dan ulang tahun pernikahan diingatkan 7 hari dan 1 hari sebelumnya.</div><div class="chips"><button class="chip" data-act="date-new">Tambah tanggal penting</button><button class="chip" data-act="dates-all">Lihat semua</button></div>';
     h += '<div class="card glass">' + tp + '</div>';
     // notes
     h += '<div class="card glass">' + row('rekening', 'Notes penting', 'Paspor, nomor pelanggan listrik, internet, asuransi', list('notes').length + ' catatan', 'go', ' data-v="notes"') + '</div>';
     h += todoCard();
     // akun
     h += '<div class="card glass">' + h2('Akun dan data', 'profil') +
-      row('profil', fam().A + ' dan ' + fam().B, 'Kamu masuk sebagai ' + S.cfg.user + ', PIN masing-masing', '<span style="color:#3F49D6">Aktif</span>', 'settings') +
+      row('profil', famName(), 'Kamu masuk sebagai ' + S.cfg.user + berdua(', PIN masing-masing'), '<span style="color:#3F49D6">Aktif</span>', 'settings') +
       row('data-bersama', 'Data bersama', 'Keuangan, kalender, to-do, tanggal penting, notes', '<span style="color:#5B6178">' + (S.cfg.mode === 'sheet' ? 'Sheet bersama' : 'HP ini saja') + '</span>', 'settings') +
       row('privasi', 'Data rahasia', 'Nomor paspor dikunci dengan kata kunci rahasia keluarga', '<span style="color:#C2527F">Terkunci</span>', 'settings') + '</div>';
     return h;
@@ -397,7 +404,7 @@
     // to-do
     const f = S.todoFilter; const todos = list('todos').filter((x) => f === 'Semua' || x.category === f || x.who === f);
     const open = todos.filter((x) => !x.done).sort(todoSort); const done = todos.filter((x) => x.done).sort((a, b) => String(b.doneAt).localeCompare(String(a.doneAt))).slice(0, 5);
-    let td = h2('To-do list', 'todo', open.length + ' tersisa') + chips(['Semua', fam().A, fam().B].concat(TODO_CATS), f, 'todo-filter');
+    let td = h2('To-do list', 'todo', open.length + ' tersisa') + chips(['Semua'].concat(duo() ? adults() : []).concat(TODO_CATS), f, 'todo-filter');
     open.forEach((x) => { td += todoRow(x); });
     done.forEach((x) => { td += todoRow(x); });
     if (!todos.length) td += '<div class="empty">Belum ada to-do.</div>';
@@ -412,7 +419,7 @@
     if (tripsOn(d).length) ds.unshift(COLOR.trip);
     return ds.slice(0, 3).map((c) => '<i style="background:' + (white ? '#fff' : c) + '"></i>').join('');
   }
-  function legend() { return '<div class="legend">' + [[fam().A, COLOR.A], [fam().B, COLOR.B], ['Berdua', COLOR.Both], ['Tanggal penting', COLOR.penting], ['Tagihan', COLOR.tagihan]].concat(list('trips').length ? [['Perjalanan', COLOR.trip]] : []).map((x) => '<span><i style="background:' + x[1] + '"></i>' + esc(x[0]) + '</span>').join('') + '</div>'; }
+  function legend() { return '<div class="legend">' + (duo() ? [[fam().A, COLOR.A], [fam().B, COLOR.B], ['Berdua', COLOR.Both]] : [[fam().A, COLOR.A]]).concat([['Tanggal penting', COLOR.penting], ['Tagihan', COLOR.tagihan]]).concat(list('trips').length ? [['Perjalanan', COLOR.trip]] : []).map((x) => '<span><i style="background:' + x[1] + '"></i>' + esc(x[0]) + '</span>').join('') + '</div>'; }
   function financeHero(m, whoF) {
     const tx = txMonth(m, whoF); const spent = sum(tx); const prev = sum(txMonth(addMonths(m, -1), whoF)); const b = budget();
     const diff = prev ? Math.round((spent - prev) / prev * 100) : 0;
@@ -425,10 +432,10 @@
   VIEWS.finance = function () {
     const m = S.month || ym(todayStr()); const wf = S.finWho;
     const tx = txMonth(m, wf);
-    let h = head('everyday.', 'Keuangan', 'Catatan pengeluaran ' + fam().A + ' dan ' + fam().B);
+    let h = head('everyday.', 'Keuangan', 'Catatan pengeluaran ' + famName());
     h += '<div class="chips" style="justify-content:space-between;align-items:center"><button class="chip" data-act="month" data-v="-1">‹ ' + BULAN[toDate(addMonths(m, -1) + '-01').getMonth()] + '</button><b style="font-size:15px">' + monthName(m) + '</b><button class="chip" data-act="month" data-v="1"' + (m >= ym(todayStr()) ? ' disabled style="opacity:.4"' : '') + '>' + BULAN[toDate(addMonths(m, 1) + '-01').getMonth()] + ' ›</button></div>';
     h += '<div class="tapable" data-act="fin-detail" data-v="" role="button" aria-label="Lihat rincian pengeluaran bulan ini">' + financeHero(m, wf) + '</div>';
-    h += chips(['Semua', 'Bersama', fam().A, fam().B], wf === 'Berdua' ? 'Bersama' : wf, 'fin-who');
+    if (duo()) h += chips(['Semua', 'Bersama', fam().A, fam().B], wf === 'Berdua' ? 'Bersama' : wf, 'fin-who');
     h += '<div class="grid3"><button class="quick glass" data-act="paste" data-v="text">' + icon('ngobrol', 44) + 'Paste teks</button><button class="quick glass" data-act="paste" data-v="photo">' + icon('ewallet', 44) + 'Foto invoice</button><button class="quick glass" data-act="tx-new">' + icon('todo', 44) + 'Ketik manual</button></div>';
     // per kategori
     const byCat = {}; tx.forEach((t) => { byCat[t.cat || 'Lainnya'] = (byCat[t.cat || 'Lainnya'] || 0) + num(t.amount); });
@@ -443,7 +450,7 @@
     if (!cats.length) c += '<div class="empty">Belum ada pengeluaran di ' + monthName(m) + '.</div>';
     else c += '<div class="muted">Ketuk kategori atau angka total untuk melihat rinciannya.</div>';
     // per orang
-    if (total && wf === 'Semua') {
+    if (total && wf === 'Semua' && duo()) {
       const p = sum(tx.filter((t) => t.who === fam().A)), f = sum(tx.filter((t) => t.who === fam().B)), b2 = sum(tx.filter((t) => t.who === 'Berdua'));
       c += '<div class="muted">Dibayar ' + esc(fam().A) + ' ' + (S.hide ? 'Rp•••••' : rupiah(p)) + ', ' + esc(fam().B) + ' ' + (S.hide ? 'Rp•••••' : rupiah(f)) + ', berdua ' + (S.hide ? 'Rp•••••' : rupiah(b2)) + '.</div>';
     }
@@ -684,7 +691,7 @@
   }
   function tripPeople(tr) {
     const f = fam(); let w = Array.isArray(tr.who) ? tr.who.slice() : [];
-    if (w.indexOf('Berdua') >= 0) w = w.filter((x) => x !== 'Berdua').concat([f.A, f.B]);
+    if (w.indexOf('Berdua') >= 0) w = w.filter((x) => x !== 'Berdua').concat([f.A, f.B].filter(Boolean));
     if (!w.length) w = [f.A, f.B];
     return w.filter((x, i) => w.indexOf(x) === i);
   }
@@ -707,7 +714,7 @@
   function planNotice() {
     if (!S.cfg || S.cfg.mode !== 'sheet' || !store.get('oldSheet', false)) return '';
     const other = S.cfg.user === fam().A ? fam().B : fam().A;
-    return '<div class="notice">Sebagian catatan baru tersimpan di HP ini saja. Perbarui Code.gs di Sheet bersama ke versi 1.6.0, supaya ikut tersimpan di Sheet dan terlihat di HP ' + esc(other) + '.</div>';
+    return '<div class="notice">Sebagian catatan baru tersimpan di HP ini saja. Perbarui Code.gs di Sheet bersama ke versi 1.6.0, supaya ikut tersimpan di Sheet' + (other ? ' dan terlihat di HP ' + esc(other) : '') + '.</div>';
   }
 
   VIEWS.planning = function () {
@@ -924,7 +931,7 @@
     let h = '';
     h += '<div class="chips" style="justify-content:space-between;align-items:center"><button class="chip" data-act="meal-day" data-v="-1">‹ Sebelumnya</button><b style="font-size:15px">' + (day === todayStr() ? 'Hari ini' : fmtMid(day)) + '</b><button class="chip" data-act="meal-day" data-v="1"' + (day >= todayStr() ? ' disabled style="opacity:.4"' : '') + '>Berikutnya ›</button></div>';
     let mj = h2('Meal journal', 'meal-journal', '<button data-act="meal-new" data-day="' + day + '">Tambah</button>');
-    mj += '<div class="grid2">' + [fam().A, fam().B].map((w) => {
+    mj += '<div class="' + (duo() ? 'grid2' : '') + '">' + adults().map((w) => {
       const k = kcalOf(w, day), tg = kcalTarget(w);
       return '<div style="border-radius:20px;padding:12px;background:' + (role(w) === 'A' ? 'rgba(248,201,215,.35)' : 'rgba(169,200,246,.35)') + ';display:flex;flex-direction:column;gap:6px"><div style="display:flex;align-items:center;gap:6px"><span class="av ' + (role(w) === 'B' ? 'F' : 'P') + '" style="width:26px;height:26px;font-size:11px">' + esc(w.charAt(0)) + '</span><b style="font-size:14px">' + esc(w) + '</b></div>' +
         '<b style="font-size:20px;color:' + (role(w) === 'A' ? '#A8406A' : '#2B6FD6') + '">' + k.toLocaleString('id-ID') + '</b><small class="muted">dari target ' + tg.toLocaleString('id-ID') + ' kalori</small><div class="bar"><div class="tr"><i class="' + (k > tg ? 'over' : role(w) === 'A' ? 'pink' : 'blue') + '" style="width:' + Math.min(100, k / tg * 100) + '%"></i></div></div></div>';
@@ -1056,7 +1063,7 @@
     const body = '<div class="notice indigo">' + its.length + ' barang yang sudah dicentang dipindah ke riwayat belanja. Barang yang belum dicentang tetap di daftar.</div>' +
       '<div class="card glass" style="text-align:center"><div class="f"><label>Total belanja</label><input class="amount" name="amount" inputmode="numeric" placeholder="Rp0"></div></div>' +
       field('Toko', inp('store', '', 'text', 'Contoh: pasar, supermarket, aplikasi belanja')) + field('Dibayar oleh', pickHtml('who', WHO(), S.cfg.user)) +
-      '<div class="f2">' + field('Tanggal', inp('date', todayStr(), 'date')) + field('Dompet', sel('wallet', WALLETS(), 'Rekening bersama')) + '</div>' +
+      '<div class="f2">' + field('Tanggal', inp('date', todayStr(), 'date')) + field('Dompet', sel('wallet', WALLETS(), DW())) + '</div>' +
       '<div class="muted">Tercatat di Keuangan dengan kategori Dapur. Kosongkan total kalau tidak mau mencatat pengeluaran.</div>' +
       '<button class="btn" data-act="grocery-checkout-save">Simpan</button>';
     openSheet('Selesai belanja', body, (r) => { moneyInput(r, 'amount'); });
@@ -1066,7 +1073,7 @@
   function exerciseTab() {
     const t = todayStr(); const mon = mondayOf(t);
     let c = h2('Olahraga minggu ini', 'exercise', esc(weekLabel(mon)));
-    const who = [fam().A, fam().B].concat(fam().kids.filter((k) => exWeek(k, mon) > 0));
+    const who = adults().concat(fam().kids.filter((k) => exWeek(k, mon) > 0));
     who.forEach((w) => { const m = exWeek(w, mon); const tg = exTarget(w); c += bar(w, m + ' dari ' + tg + ' menit', m / tg * 100, role(w) === 'A' ? 'pink' : role(w) === 'B' ? 'blue' : ''); });
     c += '<div class="muted">Saran umum untuk orang dewasa: 150 menit aktivitas fisik sedang setiap minggu. Target bisa diubah.</div>';
     c += '<div class="chips"><button class="chip" data-act="ex-new">Catat olahraga</button><button class="chip" data-act="ex-target">Ubah target</button>' + shareBtn('share-ex', 'Bagikan ke WhatsApp', '', true) + '</div>';
@@ -1224,7 +1231,7 @@
     noteAlerts().filter((x) => x.left <= 183).forEach((x) => out.push({ w: 6, ic: 'kebutuhan-diri', t: x.n.title + (x.left < 0 ? ' sudah habis masa berlakunya' : ' berlaku sampai ' + fmtShort(x.n.expiry)), s: 'Siapkan perpanjangannya lebih awal.', act: 'go', v: 'notes' }));
     upcomingDates(7).forEach((x) => out.push({ w: 5, ic: 'hiburan', t: dateLabel(x.d, x.on) + ' ' + relDay(daysBetween(t, x.on)), s: fmtLong(x.on) + '.', act: 'date-open', id: x.d.id }));
     const mon = mondayOf(t); const daysLeft = 7 - ((d0.getDay() + 6) % 7);
-    [fam().A, fam().B].forEach((w) => { const mm = exWeek(w, mon), tg = exTarget(w); if (mm >= tg) out.push({ w: 4, ic: 'exercise', t: w + ' sudah mencapai target olahraga minggu ini', s: mm + ' menit olahraga. Hebat.', act: 'liv-go', v: 'Olahraga' }); else if (list('exercise').some((x) => x.who === w)) out.push({ w: 3, ic: 'exercise', t: w + ' tinggal ' + (tg - mm) + ' menit olahraga', s: 'Untuk target minggu ini, ' + daysLeft + ' hari lagi.', act: 'liv-go', v: 'Olahraga' }); });
+    adults().forEach((w) => { const mm = exWeek(w, mon), tg = exTarget(w); if (mm >= tg) out.push({ w: 4, ic: 'exercise', t: w + ' sudah mencapai target olahraga minggu ini', s: mm + ' menit olahraga. Hebat.', act: 'liv-go', v: 'Olahraga' }); else if (list('exercise').some((x) => x.who === w)) out.push({ w: 3, ic: 'exercise', t: w + ' tinggal ' + (tg - mm) + ' menit olahraga', s: 'Untuk target minggu ini, ' + daysLeft + ' hari lagi.', act: 'liv-go', v: 'Olahraga' }); });
     list('habits').forEach((hb) => (hb.who || []).forEach((w) => { const s = streak(hb, w); if (s >= 7) out.push({ w: 4, ic: 'habit', t: w + ' ' + s + ' hari berturut-turut', s: hb.name + '.', act: 'liv-go', v: 'Kebiasaan' }); }));
     list('goals').forEach((g) => { const sv = goalSaved(g), tg = num(g.target); if (tg && sv >= tg) out.push({ w: 5, ic: goalIcon(g.kind), t: g.name + ' sudah tercapai', s: 'Terkumpul ' + (S.hide ? 'Rp•••••' : rupiah(sv)) + '.', act: 'goal-open', id: g.id }); else { const pc = goalPace(g); if (pc) out.push({ w: 3, ic: goalIcon(g.kind), t: g.name, s: pc, act: 'goal-open', id: g.id }); } });
     const groc = list('grocery').filter((x) => !x.bought && !x.done).length; if (groc) out.push({ w: 2, ic: 'grocery', t: groc + ' barang di daftar belanja', s: 'Bagikan ke WhatsApp sebelum belanja.', act: 'liv-go', v: 'Belanja' });
@@ -1255,7 +1262,7 @@
     };
   }
   function reviewText(y, r) {
-    const L = ['*Annual life review ' + y + '*', 'Keluarga ' + fam().A + ' dan ' + fam().B];
+    const L = ['*Annual life review ' + y + '*', (duo() ? 'Keluarga ' + famName() : famName())];
     if (r.trips.length) L.push('', '*Perjalanan*'), r.trips.forEach((x) => L.push('• ' + x.name + ', ' + tripWhen(x)));
     if (r.memories.length) L.push('', '*Memories*'), r.memories.slice(0, 12).forEach((x) => L.push('• ' + fmtShort(x.date) + ', ' + x.title));
     const exs = Object.keys(r.ex); if (exs.length) L.push('', '*Olahraga*'), exs.forEach((w) => L.push('• ' + w + ': ' + r.ex[w].toLocaleString('id-ID') + ' menit'));
@@ -1327,7 +1334,7 @@
     list('tx').concat(list('memories'), list('trips').map((x) => ({ date: x.from }))).forEach((x) => { const y = String(x.date || '').slice(0, 4); if (/^\d{4}$/.test(y) && years.indexOf(y) < 0) years.push(y); });
     if (years.indexOf(t.slice(0, 4)) < 0) years.push(t.slice(0, 4)); years.sort();
     const y = years.indexOf(S.revYear) >= 0 ? S.revYear : t.slice(0, 4); const r = reviewData(y);
-    let h = head('Cerita kita', 'Annual life review ' + y, 'Rangkuman tahun ' + fam().A + ' dan ' + fam().B);
+    let h = head('Cerita kita', 'Annual life review ' + y, 'Rangkuman tahun ' + famName());
     if (years.length > 1) h += chips(years, y, 'rev-year');
     h += hero('Tahun ' + y + ' kita', r.memories.length + ' memories', r.trips.length + ' perjalanan dan ' + r.agenda + ' agenda bersama tercatat' + (y === t.slice(0, 4) && t.slice(5) < '12-31' ? ' sampai hari ini.' : '.'), 'annual-review');
     let f = h2('Keuangan', 'tunai') + '<div class="parsed"><span>Total pengeluaran</span><span>' + money(r.total) + '</span></div><div class="parsed"><span>Rata-rata per bulan</span><span>' + money(r.avg) + '</span></div>' + (r.topMon ? '<div class="parsed"><span>Bulan paling besar</span><span>' + esc(monthName(r.topMon[0])) + ', ' + money(r.topMon[1]) + '</span></div>' : '');
@@ -1450,9 +1457,9 @@
     return '<div class="muted" style="font-weight:700;margin:2px 4px -6px">Menu cepat</div><div class="grid4">' + items.map((x) => qtile(x[0], x[1], x[2], x[3], x[4])).join('') + '</div>';
   }
   const qtile = (ic, label, act, v, subHtml) => '<button class="qt glass" data-act="' + act + '" data-v="' + esc(v) + '">' + icon(ic, 40) + '<b>' + esc(label) + '</b>' + (subHtml ? '<small>' + subHtml + '</small>' : '') + '</button>';
-  const MENU = [
+  const MENU = () => [
     ['Uang', [['tunai', 'Keuangan', 'go', 'finance', 'Pengeluaran bulan ini'], ['jatuh-tempo', 'Tagihan', 'go', 'tagihan', 'Jatuh tempo dan lunas'], ['laporan', 'Rekon bulanan', 'go', 'rekon', 'Cek double dan saran hemat'], ['tabungan-anak', 'Tabungan', 'go', 'story', 'Target keluarga']]],
-    ['Jadwal', [['kalender-bersama', 'Kalender', 'go', 'calendar', 'Agenda berdua'], ['todo', 'To-do', 'go', 'todo', 'Tugas rumah'], ['agenda-keluarga', 'Tanggal penting', 'dates-all', '', 'Ulang tahun dan peringatan']]],
+    ['Jadwal', [['kalender-bersama', 'Kalender', 'go', 'calendar', berdua('Agenda berdua', 'Agenda')], ['todo', 'To-do', 'go', 'todo', 'Tugas rumah'], ['agenda-keluarga', 'Tanggal penting', 'dates-all', '', 'Ulang tahun dan peringatan']]],
     ['Liburan dan rumah', [['travel', 'Liburan', 'go', 'planning', 'Itinerary, packing, anggaran'], ['home-maintenance', 'Perawatan rumah', 'go', 'perawatan', 'AC, filter air, mobil'], ['rekening', 'Notes penting', 'go', 'notes', 'Paspor, nomor listrik']]],
     ['Makan dan sehat', [['meal-journal', 'Jurnal makan', 'liv-go', 'Jurnal makan', 'Kalori hari ini'], ['meal-planner', 'Menu minggu ini', 'liv-go', 'Meal planner', 'Rencana masak'], ['grocery', 'Belanja', 'liv-go', 'Belanja', 'Daftar belanja'], ['exercise', 'Olahraga', 'liv-go', 'Olahraga', 'Menit per minggu'], ['habit', 'Kebiasaan', 'liv-go', 'Kebiasaan', 'Centang harian']]],
     ['Cerita kita', [['kenangan', 'Memories', 'go', 'memories', 'Foto dan cerita'], ['jurnal-pribadi', 'Jurnal pribadi', 'go', 'story', 'Terkunci dengan PIN'], ['smart-assistant', 'Saran', 'insight-all', '', 'Dari data kita'], ['annual-review', 'Rangkuman tahunan', 'go', 'review', 'Setiap 31 Desember']]],
@@ -1460,10 +1467,10 @@
   ];
   VIEWS.menu = function () {
     let h = head('everyday.', 'Semua menu', 'Semua isi everyday., dikelompokkan sesuai kebutuhan sehari-hari');
-    MENU.forEach((g) => { h += '<div class="muted" style="font-weight:700;margin:2px 4px -6px">' + esc(g[0]) + '</div><div class="grid3">' + g[1].map((x) => qtile(x[0], x[1], x[2], x[3], esc(x[4]))).join('') + '</div>'; });
+    MENU().forEach((g) => { h += '<div class="muted" style="font-weight:700;margin:2px 4px -6px">' + esc(g[0]) + '</div><div class="grid3">' + g[1].map((x) => qtile(x[0], x[1], x[2], x[3], esc(x[4]))).join('') + '</div>'; });
     return h;
   };
-  VIEWS.todo = function () { return head('Semua menu', 'To-do', 'Tugas rumah berdua') + todoCard(); };
+  VIEWS.todo = function () { return head('Semua menu', 'To-do', berdua('Tugas rumah berdua', 'Tugas rumah')) + todoCard(); };
   VIEWS.perawatan = function () { return head('Semua menu', 'Perawatan rumah', 'Servis rutin supaya diingatkan tepat waktu') + maintCard(todayStr()); };
   function billText(b) {
     const paid = b.paidMonth === ym(todayStr());
@@ -1551,7 +1558,7 @@
 
   // ---------- Catat pengeluaran
   function txForm(x, prefill) {
-    const isNew = !x; x = x || Object.assign({ id: uid('T'), date: todayStr(), who: S.cfg.user, wallet: 'Rekening bersama', cat: 'Dapur', amount: '', note: '', special: '', source: 'Ketik manual' }, prefill || {});
+    const isNew = !x; x = x || Object.assign({ id: uid('T'), date: todayStr(), who: S.cfg.user, wallet: DW(), cat: 'Dapur', amount: '', note: '', special: '', source: 'Ketik manual' }, prefill || {});
     const specials = list('specials');
     const body = '<div class="seg glass">' + ['Paste teks', 'Foto invoice', 'Ketik manual'].map((w) => '<button type="button" class="' + (w === 'Ketik manual' ? 'on' : '') + '" data-act="paste" data-v="' + (w === 'Paste teks' ? 'text' : w === 'Foto invoice' ? 'photo' : 'manual') + '">' + w + '</button>').join('') + '</div>' +
       '<div class="card glass" style="text-align:center"><div class="f"><label>Berapa yang keluar?</label><input class="amount" name="amount" inputmode="numeric" placeholder="Rp0" value="' + (x.amount ? num(x.amount).toLocaleString('id-ID') : '') + '"></div></div>' +
@@ -1597,7 +1604,7 @@
         (x.unpaid ? '<small class="ord-warn">Belum dibayar</small>' : x.dup ? '<small class="ord-warn">Sepertinya sudah pernah dicatat</small>' : '<small>Periksa dan rapikan tulisannya kalau perlu</small>') + '</span></label>' +
         field('Toko', inp('oshop-' + i, x.shop, 'text', 'Nama toko')) + field('Barang', inp('oitem-' + i, x.item, 'text', 'Contoh: lip cream')) +
         '<div class="f2">' + field('Jumlah', inp('oamt-' + i, x.total ? x.total.toLocaleString('id-ID') : '', 'text', 'Rp0', ' inputmode="numeric"')) + field('Kategori', sel('ocat-' + i, CATS.map((c) => c[0]), x.cat)) + '</div></div>').join('') +
-      '<div class="f2">' + field('Tanggal', inp('odate', todayStr(), 'date')) + field('Dompet', sel('owallet', WALLETS(), o.wallet)) + '</div>' +
+      '<div class="f2">' + field('Tanggal', inp('odate', todayStr(), 'date')) + field('Dompet', sel('owallet', WALLETS(), wal(o.wallet))) + '</div>' +
       '<div class="muted">Layar Pesanan Saya tidak menampilkan tanggal beli, jadi tanggalnya diisi hari ini. Ganti kalau perlu. Pesanan yang belum dibayar atau sepertinya sudah tercatat tidak dicentang.</div></div>' +
       '<button class="btn" data-act="orders-save">Simpan pesanan yang dicentang</button>';
     dateHints(box); o.list.forEach((x, i) => moneyInput(box, 'oamt-' + i));
@@ -1609,7 +1616,7 @@
     const p = EDParse.money(text, learned());
     const box = $('#parsed', r);
     if (!p.amount) { box.innerHTML = text.trim() ? '<div class="notice">Jumlah uang belum terbaca. Cek teksnya, atau ketik manual.</div>' : ''; return; }
-    S.parsed = Object.assign(p, { source: source });
+    p.wallet = wal(p.wallet); S.parsed = Object.assign(p, { source: source });
     box.innerHTML = '<div class="card glass">' + h2('Terbaca otomatis', '', 'cek dulu sebelum disimpan') +
       [['Jumlah', rupiah(p.amount)], ['Toko atau penerima', p.merchant || '-'], ['Tanggal', fmtLong(p.date) + (p.time ? ', ' + p.time : '')], ['Kategori', p.cat], ['Dompet', p.wallet], ['Dibayar oleh', S.cfg.user]].map((x) => '<div class="parsed"><span>' + x[0] + '</span><span>' + esc(x[1]) + '</span></div>').join('') +
       '<div class="muted">Kategori ditebak dari nama toko. Kalau salah, ketuk Ubah dulu lalu ganti kategori, nanti everyday. ingat pilihanmu.</div></div>' +
@@ -1673,7 +1680,7 @@
   // ---------- Agenda
   function agendaForm(a, day) {
     const isNew = !a;
-    a = a || { id: uid('A'), title: '', date: day || todayStr(), endDate: '', start: '', end: '', who: ['Berdua'], location: '', link: '', dress: '', dressNote: '', bring: '', category: 'Keluarga', remind: '1 hari sebelumnya', repeat: 'Tidak', status: 'Terjadwal', notes: '' };
+    a = a || { id: uid('A'), title: '', date: day || todayStr(), endDate: '', start: '', end: '', who: [duo() ? 'Berdua' : fam().A], location: '', link: '', dress: '', dressNote: '', bring: '', category: 'Keluarga', remind: '1 hari sebelumnya', repeat: 'Tidak', status: 'Terjadwal', notes: '' };
     const body = (isNew ? '<details class="card glass"><summary style="font-size:16px;font-weight:700;cursor:pointer">Paste dari WhatsApp</summary><div class="f" style="margin-top:10px">' + area('wa', '', 'Paste undangan atau pesan dari grup WhatsApp, isian di bawah terisi otomatis') + '<button class="chip" data-act="agenda-parse" style="align-self:flex-start">Isi otomatis</button></div></details>' : '') +
       '<div class="card glass">' + field('Nama agenda', inp('title', a.title, 'text', 'Contoh: Pernikahan sepupu')) +
       '<div class="f2">' + field('Tanggal', inp('date', a.date, 'date')) + field('Sampai tanggal', inp('endDate', a.endDate, 'date')) + '</div>' +
@@ -1693,7 +1700,7 @@
   function agendaFromForm(r) {
     const a = Object.assign({}, S.formAgenda);
     ['title', 'date', 'endDate', 'start', 'end', 'location', 'link', 'dressNote', 'bring', 'category', 'remind', 'repeat', 'status', 'notes'].forEach((k) => { a[k] = formVal(r, k); });
-    a.who = pickVal(r, 'who'); if (!a.who.length) a.who = ['Berdua'];
+    a.who = pickVal(r, 'who'); if (!a.who.length) a.who = [duo() ? 'Berdua' : fam().A];
     a.dress = pickVal(r, 'dress');
     if (a.endDate && a.endDate <= a.date) a.endDate = '';
     return a;
@@ -1728,7 +1735,7 @@
   }
   // ---------- To-do
   function todoForm(x) {
-    const isNew = !x; x = x || { id: uid('O'), title: '', who: 'Berdua', category: 'Rumah', due: '', note: '', done: false };
+    const isNew = !x; x = x || { id: uid('O'), title: '', who: duo() ? 'Berdua' : fam().A, category: 'Rumah', due: '', note: '', done: false };
     const body = field('To-do', inp('title', x.title, 'text', 'Contoh: Bayar internet rumah')) + field('Untuk siapa', pickHtml('who', WHO(), x.who)) +
       '<div class="f2">' + field('Kategori', sel('category', TODO_CATS, x.category)) + field('Tanggal', inp('due', x.due, 'date')) + '</div>' + field('Catatan', inp('note', x.note, 'text', 'Opsional')) +
       '<button class="btn" data-act="todo-save">Simpan</button>' + (!isNew ? '<button class="btn danger" data-act="todo-del">Hapus</button>' : '');
@@ -1743,7 +1750,7 @@
     const body = field('Judul', inp('title', n.title, 'text', 'Contoh: Paspor ' + fam().A)) + field('Kategori', sel('category', NOTE_CATS, n.category)) +
       field('Nomor', inp('number', p.number, 'text', 'Contoh: nomor paspor atau ID pelanggan', ' autocomplete="off"')) +
       '<div class="f2">' + field('Berlaku sampai', inp('expiry', n.expiry, 'date')) + field('Ingatkan', sel('remindMonths', [[1, '1 bulan sebelumnya'], [3, '3 bulan sebelumnya'], [6, '6 bulan sebelumnya'], [9, '9 bulan sebelumnya'], [12, '12 bulan sebelumnya']], n.remindMonths || 6)) + '</div>' +
-      field('Keterangan', inp('detail', p.detail, 'text', 'Contoh: atas nama ' + fam().B + ', kartu di dompet ' + fam().A)) +
+      field('Keterangan', inp('detail', p.detail, 'text', duo() ? 'Contoh: atas nama ' + fam().B + ', kartu di dompet ' + fam().A : 'Contoh: kartu di dompet')) +
       '<label class="switch"><span>Rahasia, kunci dengan kata kunci keluarga</span><input type="checkbox" name="secret"' + (n.secret ? ' checked' : '') + (hasKey ? '' : ' disabled') + ' style="width:22px;height:22px"></label>' +
       (hasKey ? '<div class="muted">Notes rahasia tersimpan teracak di Sheet bersama. Hanya HP yang tahu kata kunci keluarga yang bisa membukanya.</div>' : '<div class="notice">Isi kata kunci rahasia keluarga di Pengaturan dulu untuk mengunci notes seperti paspor.</div>') +
       '<button class="btn" data-act="note-save">Simpan</button>' + (!isNew ? '<button class="btn danger" data-act="note-del">Hapus</button>' : '');
@@ -1905,12 +1912,13 @@
       '<div class="parsed"><span>Data</span><span>' + (c.mode === 'sheet' ? 'Sheet bersama' : 'HP ini saja') + '</span></div>' +
       (c.mode === 'sheet' ? '<div class="parsed"><span>Terakhir sinkron</span><span>' + (S.lastSync ? fmtShort(S.lastSync.slice(0, 10)) + ', ' + new Date(S.lastSync).toTimeString().slice(0, 5).replace(':', '.') : 'Belum') + '</span></div>' + (S.syncErr ? '<div class="notice">' + esc(S.syncErr) + '</div>' : '') + (S.queue.length ? '<div class="muted">' + S.queue.length + ' perubahan menunggu dikirim.</div>' : '') + '<button class="chip" data-act="sync-now" style="align-self:flex-start">Sinkron sekarang</button>' + field('Ganti kode rumah', '<input class="in" name="newtoken" type="password" autocomplete="off" placeholder="Sama persis dengan KODE_RUMAH di Code.gs">') + '<button class="chip" data-act="token-save" style="align-self:flex-start">Simpan kode rumah</button>' + '<div class="parsed"><span>Google Calendar</span><span>' + (store.get('calAt', '') ? 'Tersambung, ' + fmtShort(String(store.get('calAt')).slice(0, 10)) + ' ' + String(store.get('calAt')).slice(11, 16).replace(':', '.') : 'Belum disambungkan') + '</span></div><div class="muted">Agenda, perjalanan, tanggal penting, tagihan, dan perawatan rumah dikirim ke kalender everyday. di Google Calendar, lengkap dengan pengingat yang muncul sebagai notifikasi di HP.</div>' : '') +
       '<button class="switch" data-act="toggle-hide" style="width:100%">Sembunyikan angka<span class="tog' + (S.hide ? ' on' : '') + '"></span></button></div>' +
-      '<div class="card glass">' + h2('Keluarga', 'berdua') + '<div class="parsed"><span>Pink</span><span>' + esc(fam().A) + '</span></div><div class="parsed"><span>Biru</span><span>' + esc(fam().B) + '</span></div>' + field('Nama anak', inp('kids', fam().kids.join(', '), 'text', 'Pisahkan dengan koma')) + '<button class="btn ghost" data-act="kids-save">Simpan nama anak</button></div>' +
+      '<div class="card glass">' + h2('Keluarga', 'berdua') + '<div class="parsed"><span>Pink</span><span>' + esc(fam().A) + '</span></div>' +
+        (duo() ? '<div class="parsed"><span>Biru</span><span>' + esc(fam().B) + '</span></div>' : field('Nama pasangan, opsional', inp('partner', '', 'text', 'Nama panggilan')) + '<div class="muted">Isi kalau mau memakai everyday. berdua. Semua catatanmu tetap ada. Pasanganmu nanti menyambungkan HP-nya dengan URL aplikasi web dan kode rumah yang sama, lalu memilih namanya.</div><button class="btn ghost" data-act="partner-save">Simpan nama pasangan</button>') + field('Nama anak', inp('kids', fam().kids.join(', '), 'text', 'Pisahkan dengan koma')) + '<button class="btn ghost" data-act="kids-save">Simpan nama anak</button></div>' +
       '<div class="card glass">' + h2('Anggaran bulanan', 'tunai') + field('Total anggaran pengeluaran per bulan', inp('budget', budget() ? budget().toLocaleString('id-ID') : '', 'text', 'Rp0', ' inputmode="numeric"')) +
       '<details><summary style="font-size:14px;font-weight:700;cursor:pointer">Batas per kategori, opsional</summary><div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">' + CATS.map((k) => '<div class="f2" style="align-items:center"><span style="font-size:14px;font-weight:600">' + k[0] + '</span>' + inp('lim_' + k[0], lim[k[0]] ? num(lim[k[0]]).toLocaleString('id-ID') : '', 'text', 'Rp0', ' inputmode="numeric" data-lim="' + k[0] + '"') + '</div>').join('') + '</div></details>' +
       '<button class="btn" data-act="budget-save">Simpan anggaran</button></div>' +
-      '<div class="card glass">' + h2('Target kalori harian', 'meal-journal') + '<div class="f2">' + field(fam().A, inp('kcal_A', kcalTarget(fam().A), 'text', '1800', ' inputmode="numeric"')) + field(fam().B, inp('kcal_B', kcalTarget(fam().B), 'text', '2200', ' inputmode="numeric"')) + '</div><div class="muted">Isi sesuai saran dokter atau ahli gizi kalian.</div><button class="btn ghost" data-act="kcal-save">Simpan target</button></div>' +
-      '<div class="card glass">' + h2('Kata kunci rahasia keluarga', 'privasi') + '<div class="muted">Dipakai untuk mengunci notes rahasia seperti paspor. Ketik kata kunci yang sama di HP ' + esc(fam().A) + ' dan HP ' + esc(fam().B) + '. Kata kunci tidak dikirim ke mana pun.</div>' +
+      '<div class="card glass">' + h2('Target kalori harian', 'meal-journal') + '<div class="' + (duo() ? 'f2' : '') + '">' + field(fam().A, inp('kcal_A', kcalTarget(fam().A), 'text', '1800', ' inputmode="numeric"')) + (duo() ? field(fam().B, inp('kcal_B', kcalTarget(fam().B), 'text', '2200', ' inputmode="numeric"')) : '') + '</div><div class="muted">Isi sesuai saran dokter atau ahli gizi kalian.</div><button class="btn ghost" data-act="kcal-save">Simpan target</button></div>' +
+      '<div class="card glass">' + h2('Kata kunci rahasia keluarga', 'privasi') + '<div class="muted">Dipakai untuk mengunci notes rahasia seperti paspor. ' + (duo() ? 'Ketik kata kunci yang sama di HP ' + esc(fam().A) + ' dan HP ' + esc(fam().B) + '. ' : '') + 'Kata kunci tidak dikirim ke mana pun.</div>' +
       (store.get('key', '') ? '<div class="parsed"><span>Status</span><span>Sudah diisi di HP ini</span></div>' : '') + field(store.get('key', '') ? 'Ganti kata kunci di HP ini' : 'Kata kunci', '<input class="in" name="pass" type="password" autocomplete="new-password" placeholder="Minimal 8 huruf">') + '<button class="btn ghost" data-act="pass-save">Simpan kata kunci</button></div>' +
       '<div class="card glass">' + h2('Keamanan', 'pengaturan') +
       field('Kunci otomatis', sel('autolock', [[0, 'Langsung saat aplikasi ditutup'], [1, 'Setelah 1 menit'], [2, 'Setelah 2 menit'], [5, 'Setelah 5 menit'], [15, 'Setelah 15 menit']], autoLockMin())) +
@@ -1946,7 +1954,7 @@
   A['export-csv'] = exportCsv;
   A['share-month'] = () => wa(monthText());
   A['share-day'] = (el) => wa(dayText(el.dataset.day));
-  A['share-todos'] = () => wa('*To-do berdua*\n' + list('todos').filter((x) => !x.done).sort(todoSort).map((x) => '• ' + x.title + (x.due ? ' (' + fmtMid(x.due) + ')' : '') + ' · ' + x.who).join('\n') + '\n\nDari everyday.');
+  A['share-todos'] = () => wa('*' + berdua('To-do berdua', 'To-do') + '*\n' + list('todos').filter((x) => !x.done).sort(todoSort).map((x) => '• ' + x.title + (x.due ? ' (' + fmtMid(x.due) + ')' : '') + ' · ' + x.who).join('\n') + '\n\nDari everyday.');
   A.fab = fabMenu;
   // pengeluaran
   A['tx-new'] = () => txForm();
@@ -1976,7 +1984,7 @@
   };
   A['tx-open'] = (el) => { const x = byId('tx', el.dataset.id); if (x) txForm(x); };
   A['tx-save'] = () => { const r = $('#sheet'); const x = txFromForm(r); if (!x.amount) { toast('Isi jumlah yang keluar dulu.'); return; } if (S.formTx.source !== 'Ketik manual' && S.formTx.merchant && S.formTx.cat !== x.cat) learn(S.formTx.merchant, x.cat); save('tx', x); closeSheet(); toast('Tersimpan ' + rupiah(x.amount) + ' untuk ' + x.cat + '.'); };
-  A['tx-del'] = () => confirmBox('Hapus catatan ini?', 'Catatan pengeluaran ini hilang dari HP kalian berdua.', 'Hapus', () => { removeRow('tx', S.formTx.id); closeSheet(); toast('Catatan dihapus.'); }, true);
+  A['tx-del'] = () => confirmBox('Hapus catatan ini?', berdua('Catatan pengeluaran ini hilang dari HP kalian berdua.', 'Catatan pengeluaran ini akan dihapus.'), 'Hapus', () => { removeRow('tx', S.formTx.id); closeSheet(); toast('Catatan dihapus.'); }, true);
   A['tx-share'] = () => wa(txText(txFromForm($('#sheet'))));
   A.paste = (el) => { const v = el.dataset.v; if (v === 'manual') txForm(); else pasteForm(v); };
   A['paste-text'] = () => pasteForm('text');
@@ -2007,7 +2015,7 @@
   A['bill-pay'] = (el) => {
     const b = byId('bills', el.dataset.id || S.formBill.id); if (!b) return;
     confirmBox('Tandai ' + b.name + ' lunas?', 'Pengeluaran ' + rupiah(b.amount) + ' tercatat hari ini di Keuangan, kategori ' + b.cat + '.', 'Tandai lunas', () => {
-      save('tx', { id: uid('T'), amount: num(b.amount), cat: b.cat, who: S.cfg.user, wallet: 'Rekening bersama', date: todayStr(), note: b.name, special: '', source: 'Tagihan', bill: b.id });
+      save('tx', { id: uid('T'), amount: num(b.amount), cat: b.cat, who: S.cfg.user, wallet: DW(), date: todayStr(), note: b.name, special: '', source: 'Tagihan', bill: b.id });
       save('bills', Object.assign({}, b, { paidMonth: ym(todayStr()), paidAt: todayStr(), paidBy: S.cfg.user })); closeSheet(); toast(b.name + ' lunas.');
     });
   };
@@ -2024,7 +2032,7 @@
   A['agenda-save'] = () => { const a = agendaFromForm($('#sheet')); if (!a.title || !a.date) { toast('Isi nama agenda dan tanggalnya dulu.'); return; } save('agenda', a); closeSheet(); S.calSel = a.date; S.calMonth = ym(a.date); toast('Agenda ' + a.title + ' tersimpan.'); };
   A['agenda-share'] = () => { const a = agendaFromForm($('#sheet')); if (!a.title) { toast('Isi nama agenda dulu.'); return; } wa(agendaText(a, S.agendaDay && a.repeat !== 'Tidak' ? S.agendaDay : a.date) + '\n\nDari everyday.'); };
   A['agenda-dup'] = () => { const a = agendaFromForm($('#sheet')); a.id = uid('A'); a.status = 'Terjadwal'; S.formAgenda = a; agendaForm(Object.assign({}, a, { title: a.title }), null); S.formAgenda = a; $('#sheet').dataset.id = a.id; $('#sheet .sheet-head h3').textContent = 'Duplikat agenda'; toast('Ubah tanggalnya, lalu simpan.'); };
-  A['agenda-del'] = () => confirmBox('Hapus agenda ini?', 'Agenda hilang dari kalender kalian berdua.', 'Hapus', () => { removeRow('agenda', S.formAgenda.id); closeSheet(); }, true);
+  A['agenda-del'] = () => confirmBox('Hapus agenda ini?', berdua('Agenda hilang dari kalender kalian berdua.', 'Agenda akan dihapus dari kalender.'), 'Hapus', () => { removeRow('agenda', S.formAgenda.id); closeSheet(); }, true);
   A['agenda-parse'] = () => {
     const r = $('#sheet'); const raw = formVal(r, 'wa'); if (!raw) { toast('Paste pesannya dulu.'); return; }
     const p = window.AKParser.parse(raw, new Date());
@@ -2045,7 +2053,7 @@
   A['todo-new'] = () => todoForm();
   A['todo-open'] = (el) => { const x = byId('todos', el.dataset.id); if (x) todoForm(x); };
   A['todo-toggle'] = (el) => { const x = byId('todos', el.dataset.id); if (!x) return; save('todos', Object.assign({}, x, { done: !x.done, doneAt: !x.done ? nowIso() : '' })); };
-  A['todo-save'] = () => { const r = $('#sheet'); const x = Object.assign({}, S.formTodo, { title: formVal(r, 'title'), who: pickVal(r, 'who') || 'Berdua', category: formVal(r, 'category'), due: formVal(r, 'due'), note: formVal(r, 'note') }); if (!x.title) { toast('Isi to-do dulu.'); return; } save('todos', x); closeSheet(); };
+  A['todo-save'] = () => { const r = $('#sheet'); const x = Object.assign({}, S.formTodo, { title: formVal(r, 'title'), who: pickVal(r, 'who') || (duo() ? 'Berdua' : fam().A), category: formVal(r, 'category'), due: formVal(r, 'due'), note: formVal(r, 'note') }); if (!x.title) { toast('Isi to-do dulu.'); return; } save('todos', x); closeSheet(); };
   A['todo-del'] = () => { removeRow('todos', S.formTodo.id); closeSheet(); };
   // notes
   A['note-new'] = () => noteForm();
@@ -2071,7 +2079,7 @@
     if (S.reveal) delete S.reveal[n.id];
     save('notes', n); closeSheet(); toast(n.title + ' tersimpan.');
   };
-  A['note-del'] = () => confirmBox('Hapus notes ini?', 'Notes hilang dari HP kalian berdua.', 'Hapus', () => { removeRow('notes', S.formNote.id); closeSheet(); }, true);
+  A['note-del'] = () => confirmBox('Hapus notes ini?', berdua('Notes hilang dari HP kalian berdua.', 'Notes akan dihapus.'), 'Hapus', () => { removeRow('notes', S.formNote.id); closeSheet(); }, true);
   // planning
   A['fam-filter'] = (el) => { S.famFilter = el.dataset.v; render(); };
   A['share-fam'] = () => { const L = ['*Agenda keluarga*']; (S.famItems || []).slice(0, 15).forEach((x) => L.push('• ' + fmtMid(x.on) + ' · ' + (x.d ? dateLabel(x.d, x.on) : (x.a.start ? x.a.start.replace(':', '.') + ' ' : '') + x.a.title + (x.a.location ? ', ' + x.a.location : '')))); wa(L.join('\n') + '\n\nDari everyday.'); };
@@ -2146,7 +2154,7 @@
   A['maint-done'] = (el) => { const m = byId('maint', el.dataset.id); if (m) maintDoneForm(m); };
   A['maint-done-save'] = () => {
     const r = $('#sheet'); const m = S.formMaint; const d = formVal(r, 'date') || todayStr(); const amount = num(formVal(r, 'amount'));
-    if (formVal(r, 'record') && amount) save('tx', { id: uid('T'), amount: amount, cat: m.cat === 'Mobil' ? 'Perawatan mobil' : 'Rumah', who: pickVal(r, 'who') || S.cfg.user, wallet: 'Rekening bersama', date: d, note: m.name, special: '', source: 'Perawatan rumah', maint: m.id });
+    if (formVal(r, 'record') && amount) save('tx', { id: uid('T'), amount: amount, cat: m.cat === 'Mobil' ? 'Perawatan mobil' : 'Rumah', who: pickVal(r, 'who') || S.cfg.user, wallet: DW(), date: d, note: m.name, special: '', source: 'Perawatan rumah', maint: m.id });
     const nx = addMonthsDay(d, m.every || 6);
     save('maint', Object.assign({}, m, { last: d, next: nx, cost: amount || m.cost })); closeSheet();
     toast(m.name + ' selesai. Berikutnya ' + fmtMid(nx) + '.');
@@ -2230,11 +2238,11 @@
   };
   A['ex-del'] = () => { removeRow('exercise', S.formEx.id); closeSheet(); };
   A['ex-target'] = () => {
-    const body = '<div class="f2">' + field(fam().A, inp('exA', exTarget(fam().A), 'text', '150', ' inputmode="numeric"')) + field(fam().B, inp('exB', exTarget(fam().B), 'text', '150', ' inputmode="numeric"')) + '</div><div class="muted">Menit olahraga per minggu.</div><button class="btn" data-act="ex-target-save">Simpan</button>';
+    const body = '<div class="f2">' + field(fam().A, inp('exA', exTarget(fam().A), 'text', '150', ' inputmode="numeric"')) + (duo() ? field(fam().B, inp('exB', exTarget(fam().B), 'text', '150', ' inputmode="numeric"')) : '') + '</div><div class="muted">Menit olahraga per minggu.</div><button class="btn" data-act="ex-target-save">Simpan</button>';
     openSheet('Target olahraga mingguan', body);
   };
-  A['ex-target-save'] = () => { const r = $('#sheet'); const t2 = {}; t2[fam().A] = num(formVal(r, 'exA')) || 150; t2[fam().B] = num(formVal(r, 'exB')) || 150; save('settings', { id: 'exercise', targets: t2 }); closeSheet(); toast('Target olahraga tersimpan.'); };
-  A['share-ex'] = () => { const mon = mondayOf(todayStr()); const L = ['*Olahraga ' + weekLabel(mon) + '*']; [fam().A, fam().B].concat(fam().kids).forEach((w) => { const m = exWeek(w, mon); if (m || role(w) !== 'K') L.push('• ' + w + ': ' + m + ' menit' + (role(w) !== 'K' ? ' dari target ' + exTarget(w) : '')); }); wa(L.join('\n') + '\n\nDari everyday.'); };
+  A['ex-target-save'] = () => { const r = $('#sheet'); const t2 = {}; t2[fam().A] = num(formVal(r, 'exA')) || 150; if (duo()) t2[fam().B] = num(formVal(r, 'exB')) || 150; save('settings', { id: 'exercise', targets: t2 }); closeSheet(); toast('Target olahraga tersimpan.'); };
+  A['share-ex'] = () => { const mon = mondayOf(todayStr()); const L = ['*Olahraga ' + weekLabel(mon) + '*']; adults().concat(fam().kids).forEach((w) => { const m = exWeek(w, mon); if (m || role(w) !== 'K') L.push('• ' + w + ': ' + m + ' menit' + (role(w) !== 'K' ? ' dari target ' + exTarget(w) : '')); }); wa(L.join('\n') + '\n\nDari everyday.'); };
   A['habit-new'] = () => habitForm();
   A['habit-sample'] = (el) => habitForm(null, el.dataset.v);
   A['habit-open'] = (el) => { const x = byId('habits', el.dataset.id); if (x) habitForm(x); };
@@ -2270,7 +2278,7 @@
     if (!x.title) { toast('Isi judul momennya dulu.'); return; }
     save('memories', x); closeSheet(); toast('Memories ' + x.title + ' tersimpan.');
   };
-  A['memory-del'] = () => confirmBox('Hapus memories ini?', 'Ceritanya hilang dari HP berdua. Fotonya tetap ada di folder Drive bersama.', 'Hapus', () => { removeRow('memories', S.formMemory.id); closeSheet(); }, true);
+  A['memory-del'] = () => confirmBox('Hapus memories ini?', berdua('Ceritanya hilang dari HP berdua.', 'Ceritanya akan dihapus.') + ' Fotonya tetap ada di folder Drive bersama.', 'Hapus', () => { removeRow('memories', S.formMemory.id); closeSheet(); }, true);
   A['memory-share'] = (el) => { const x = (el.dataset.id && byId('memories', el.dataset.id)) || S.formMemory; if (!x) return; wa('*' + (formVal($('#sheet'), 'title') || x.title) + '*\n' + fmtLong(x.date) + (x.place ? ' · ' + x.place : '') + (x.story ? '\n\n' + x.story : '') + '\n\nDari everyday.'); };
   A['journal-open'] = () => askPin('Masukkan PIN untuk membuka jurnal pribadi', async (pin) => {
     S.lastPin = pin;
@@ -2326,13 +2334,13 @@
     const base = { date: formVal(r, 'date') || todayStr(), slot: pickVal(r, 'slot') || slotNow(), qty: qty, foodId: p ? p.id : '', name: p ? p.name : cname, portion: p ? opt.label : '', grams: g || '', kcal: mealKcal(r),
       protein: p ? k(p.p100) : '', carbs: p ? k(p.c100) : '', fat: p ? k(p.f100) : '' };
     if (S.formMeal.id) save('meals', Object.assign({}, S.formMeal, base));
-    else { const bx = $('[name="both"]', r); const ws = [S.cfg.user].concat(bx && bx.checked ? [S.cfg.user === fam().A ? fam().B : fam().A] : []); ws.forEach((w) => save('meals', Object.assign({ id: uid('M'), who: w }, base))); }
+    else { const bx = $('[name="both"]', r); const ws = [S.cfg.user].concat(bx && bx.checked && duo() ? [S.cfg.user === fam().A ? fam().B : fam().A] : []); ws.forEach((w) => save('meals', Object.assign({ id: uid('M'), who: w }, base))); }
     S.mealDay = base.date; closeSheet(); toast(base.name + ' tercatat, ' + base.kcal.toLocaleString('id-ID') + ' kalori.');
   };
   A['meal-del'] = () => { removeRow('meals', S.formMeal.id); closeSheet(); };
   A['share-meals'] = (el) => {
     const day = el.dataset.day; const L = ['*Jurnal makan ' + fmtLong(day) + '*'];
-    [fam().A, fam().B].forEach((w) => { const ms = mealsOf(w, day); if (!ms.length) return; L.push('', w + ': ' + kcalOf(w, day).toLocaleString('id-ID') + ' kalori'); SLOTS.forEach((sl) => { const x = ms.filter((m) => m.slot === sl); if (x.length) L.push('• ' + sl + ': ' + x.map((m) => m.name).join(', ')); }); });
+    adults().forEach((w) => { const ms = mealsOf(w, day); if (!ms.length) return; L.push('', w + ': ' + kcalOf(w, day).toLocaleString('id-ID') + ' kalori'); SLOTS.forEach((sl) => { const x = ms.filter((m) => m.slot === sl); if (x.length) L.push('• ' + sl + ': ' + x.map((m) => m.name).join(', ')); }); });
     wa(L.join('\n') + '\n\nDari everyday.');
   };
   // pengaturan
@@ -2341,8 +2349,14 @@
     const lim = {}; $$('[data-lim]', r).forEach((el) => { const n = num(el.value); if (n) lim[el.dataset.lim] = n; });
     save('settings', { id: 'limits', limits: lim }); toast('Anggaran tersimpan.');
   };
+  A['partner-save'] = () => {
+    const f = fam(); const b = formVal($('#sheet'), 'partner').trim();
+    if (!b) { toast('Isi nama pasangan dulu.'); return; }
+    if (b === f.A || f.kids.indexOf(b) >= 0 || b === 'Berdua') { toast('Pakai nama yang berbeda dari nama yang sudah ada.'); return; }
+    const r0 = setting('family', { id: 'family' }); save('settings', Object.assign({}, r0, { id: 'family', A: f.A, B: b, kids: f.kids })); closeSheet(); toast(b + ' ditambahkan sebagai pasangan.');
+  };
   A['kids-save'] = () => { const f = fam(); save('settings', { id: 'family', A: f.A, B: f.B, kids: formVal($('#sheet'), 'kids').split(',').map((x) => x.trim()).filter(Boolean) }); toast('Nama anak tersimpan.'); };
-  A['kcal-save'] = () => { const r = $('#sheet'); const t2 = {}; t2[fam().A] = num(formVal(r, 'kcal_A')) || 1800; t2[fam().B] = num(formVal(r, 'kcal_B')) || 2200; save('settings', { id: 'kcal', targets: t2 }); toast('Target kalori tersimpan.'); };
+  A['kcal-save'] = () => { const r = $('#sheet'); const t2 = {}; t2[fam().A] = num(formVal(r, 'kcal_A')) || 1800; if (duo()) t2[fam().B] = num(formVal(r, 'kcal_B')) || 2200; save('settings', { id: 'kcal', targets: t2 }); toast('Target kalori tersimpan.'); };
   A['pass-save'] = async () => {
     const p = formVal($('#sheet'), 'pass'); if (p.length < 8) { toast('Kata kunci minimal 8 huruf.'); return; }
     try { store.set('key', await deriveKey(p)); toast('Kata kunci tersimpan di HP ini.'); settingsSheet(); } catch (e) { toast('HP ini belum mendukung penguncian. Buka lewat alamat https.'); }
@@ -2369,11 +2383,11 @@
   function showGate(html) { $('#boot').hidden = true; $('#app').hidden = true; gate().hidden = false; gate().innerHTML = '<div class="gate-logo"><img src="icon-192.png" alt="Logo everyday"><b>everyday<i>.</i></b><small>Our Life, Our Plans, Our Journey.<br>Personal &amp; Family Life Management</small></div>' + html; }
   function connectScreen(err) {
     showGate('<div class="card glass">' + h2('Sambungkan ke Sheet bersama', 'data-bersama') +
-      '<div class="muted">Pakai URL aplikasi web dari Apps Script dan kode rumah yang sama di HP kamu dan HP pasangan.</div>' +
+      '<div class="muted">Pakai URL aplikasi web dari Apps Script dan kode rumah kalian sendiri. Kalau berdua, HP pasangan memakai URL dan kode rumah yang sama.</div>' +
       field('URL aplikasi web', '<input class="in" id="g-api" type="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off">') +
       field('Kode rumah', '<input class="in" id="g-token" type="password" placeholder="Kode di Code.gs" autocomplete="off">') +
       (err ? '<div class="notice">' + esc(err) + '</div>' : '') + '<button class="btn" id="g-connect">Sambungkan</button></div>' +
-      '<button class="btn ghost" id="g-local">Coba dulu di HP ini saja</button><div class="muted" style="text-align:center">Mode HP saja menyimpan data di HP ini, tanpa berbagi dengan pasangan.</div>');
+      '<button class="btn ghost" id="g-local">Coba dulu di HP ini saja</button><div class="muted" style="text-align:center">Mode HP saja menyimpan data di HP ini saja, tanpa Google Sheet.</div>');
     $('#g-connect').onclick = async () => {
       const apiUrl = $('#g-api').value.trim(), token = $('#g-token').value.trim();
       if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(apiUrl)) { connectScreen('URL harus diawali https://script.google.com/'); return; }
@@ -2391,12 +2405,13 @@
   function familyScreen() {
     showGate('<div class="card glass">' + h2('Kenalan dulu', 'profil') + '<div class="muted">Nama ini hanya tersimpan di HP dan Sheet bersama kalian, tidak di kode aplikasi.</div>' +
       field('Nama kamu', '<input class="in" id="g-a" autocomplete="off" placeholder="Nama panggilan">') +
-      field('Nama pasangan', '<input class="in" id="g-b" autocomplete="off" placeholder="Nama panggilan">') +
+      field('Nama pasangan, opsional', '<input class="in" id="g-b" autocomplete="off" placeholder="Kosongkan kalau memakai sendiri">') +
       field('Nama anak, opsional', '<input class="in" id="g-k" autocomplete="off" placeholder="Pisahkan dengan koma">') +
-      '<div class="muted">Warna pink untuk kamu, biru untuk pasangan. Pasanganmu nanti tinggal memilih namanya sendiri saat menyambungkan di HP-nya.</div><button class="btn" id="g-fam">Lanjut</button></div>');
+      '<div class="muted">Warna pink untuk kamu, biru untuk pasangan. Kalau berdua, pasanganmu nanti tinggal memilih namanya sendiri saat menyambungkan di HP-nya. Nama pasangan juga bisa ditambah nanti di Pengaturan.</div><button class="btn" id="g-fam">Lanjut</button></div>');
     $('#g-fam').onclick = () => {
       const A2 = $('#g-a').value.trim(), B2 = $('#g-b').value.trim();
-      if (!A2 || !B2 || A2 === B2) { toast('Isi dua nama yang berbeda dulu.'); return; }
+      if (!A2) { toast('Isi nama kamu dulu.'); return; }
+      if (B2 && (A2 === B2 || B2 === 'Berdua')) { toast('Nama pasangan harus berbeda dari namamu.'); return; }
       const kids = $('#g-k').value.split(',').map((x) => x.trim()).filter(Boolean);
       save('settings', { id: 'family', A: A2, B: B2, kids: kids });
       S.cfg.user = A2; setPinFlow(false);
@@ -2404,6 +2419,7 @@
   }
   function whoScreen() {
     const f = fam();
+    if (!f.B) { S.cfg.user = f.A; setPinFlow(false); return; }
     showGate('<div class="card glass">' + h2('Siapa yang memakai HP ini?', 'profil') + '<div class="grid2">' +
       [f.A, f.B].map((u) => '<button class="aspect glass" data-u="' + esc(u) + '"><span class="av ' + (role(u) === 'B' ? 'F' : 'P') + '" style="width:56px;height:56px;font-size:22px">' + esc(u.charAt(0)) + '</span><b>' + esc(u) + '</b></button>').join('') + '</div></div>');
     $$('[data-u]', gate()).forEach((b) => { b.onclick = () => { S.cfg.user = b.dataset.u; setPinFlow(false); }; });
@@ -2493,8 +2509,23 @@
 
   function boot() {
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-    if (!S.cfg || !S.cfg.pinHash) { S.cfg = null; connectScreen(); return; }
+    if (!S.cfg || !S.cfg.pinHash) { S.cfg = null; if (store.get('invited', false)) connectScreen(); else inviteScreen(); return; }
     unlockScreen();
+  }
+  // Kode undangan, ditanya sekali sebelum HP pertama kali dipasang. Yang disimpan di kode hanya hasil acakannya.
+  const INVITE_HASH = '0460bc79b6046038a0a4c0f4ab45a7d504a6f12c8ecc9c35a89c73d8c9ae1aa4';
+  function inviteScreen(err) {
+    showGate('<div class="card glass">' + h2('Kode undangan', 'privasi') + '<div class="muted">Minta kode undangan ke orang yang membagikan everyday. kepadamu. Kode ini hanya ditanya sekali di HP ini.</div>' +
+      field('Kode undangan', '<input class="in" id="g-invite" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">') +
+      (err ? '<div class="notice">' + esc(err) + '</div>' : '') + '<button class="btn" id="g-invite-ok">Lanjut</button></div>');
+    const go = () => {
+      const v = $('#g-invite').value.replace(/\s+/g, '');
+      if (!v) { inviteScreen('Isi kode undangan dulu.'); return; }
+      if (window.AKHash.inviteHash(v) !== INVITE_HASH) { inviteScreen('Kode undangan belum cocok. Periksa lagi ke orang yang membagikannya.'); return; }
+      store.set('invited', true); connectScreen();
+    };
+    $('#g-invite-ok').onclick = go;
+    $('#g-invite').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
   }
   // untuk uji otomatis
   window.EDApp = { S: S, VIEWS: VIEWS, render: render, save: save, list: list, billDue: billDue, nextDate: nextDate, occurrences: occurrences, agendaOn: agendaOn, txMonth: txMonth, enterApp: enterApp, A: A };
