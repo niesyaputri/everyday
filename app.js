@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.8.0';
+  const VERSION = '1.8.1';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -65,7 +65,7 @@
   const CATS = [
     ['Dapur', 'dapur'], ['Makan', 'makan'], ['Listrik', 'listrik'], ['Air', 'air'], ['Internet', 'internet'], ['Pulsa', 'pulsa'],
     ['Sekolah', 'sekolah'], ['Transport', 'transport'], ['Hiburan', 'hiburan'], ['Subscription', 'langganan'], ['Rumah', 'rumah'],
-    ['Kebutuhan diri', 'kebutuhan-diri'], ['Asuransi', 'asuransi'], ['Iuran', 'iuran'], ['Perawatan mobil', 'servis-mobil'], ['Liburan', 'travel'], ['Lainnya', 'lainnya']
+    ['Kebutuhan diri', 'kebutuhan-diri'], ['Asuransi', 'asuransi'], ['Installment', 'iuran'], ['Perawatan mobil', 'servis-mobil'], ['Liburan', 'travel'], ['Lainnya', 'lainnya']
   ];
   const catIcon = (c) => (CATS.find((x) => x[0] === c) || CATS[CATS.length - 1])[1];
   const WHO = () => [fam().A, fam().B, 'Berdua'];
@@ -204,10 +204,13 @@
   const sum = (arr) => arr.reduce((a, t) => a + num(t.amount), 0);
   function budget() { return num(setting('budget', { amount: 0 }).amount); }
   // Versi 1.7.7: kategori Langganan berganti nama menjadi Subscription. Catatan lama ikut dipindah.
-  const CAT_RENAME = { Langganan: 'Subscription' };
+  // Versi 1.8.1: kategori Iuran diganti Installment untuk cicilan. Iuran biasa, misalnya iuran RT atau tahunan, pindah ke Lainnya.
+  const CAT_RENAME = { Langganan: 'Subscription', Iuran: 'Installment' };
+  const CICILAN = /(cicil|angsur|installment|kpr|kredit|kartu kredit|paylater|pay later|kredivo|akulaku|home credit|indodana|atome|leasing|adira|\bfif\b|\bbfi\b|wom finance|mandiri tunas|\bacc\b|bca finance|\boto\b|tenor|pinjaman|\bkta\b|gadai)/i;
+  const catTo = (from, r) => from === 'Iuran' ? (CICILAN.test(String((r && (r.note || '') + ' ' + (r.merchant || '') + ' ' + (r.name || '')) || '')) ? 'Installment' : 'Lainnya') : CAT_RENAME[from];
   function renameCats() {
     let n = 0;
-    ['tx', 'bills'].forEach((t) => list(t).forEach((r) => { const to = CAT_RENAME[r.cat]; if (to) { save(t, Object.assign({}, r, { cat: to })); n++; } }));
+    ['tx', 'bills'].forEach((t) => list(t).forEach((r) => { const to = CAT_RENAME[r.cat] && catTo(r.cat, r); if (to) { save(t, Object.assign({}, r, { cat: to })); n++; } }));
     const lim = setting('limits', null);
     if (lim && lim.limits && Object.keys(CAT_RENAME).some((k) => lim.limits[k] !== undefined)) {
       const l2 = Object.assign({}, lim.limits); Object.keys(CAT_RENAME).forEach((k) => { if (l2[k] !== undefined) { l2[CAT_RENAME[k]] = num(l2[CAT_RENAME[k]]) || l2[k]; delete l2[k]; } });
@@ -215,7 +218,7 @@
     }
     const mer = setting('merchants', null);
     if (mer && mer.map && Object.values(mer.map).some((v) => CAT_RENAME[v])) {
-      const m2 = {}; Object.keys(mer.map).forEach((k) => { m2[k] = CAT_RENAME[mer.map[k]] || mer.map[k]; });
+      const m2 = {}; Object.keys(mer.map).forEach((k) => { m2[k] = CAT_RENAME[mer.map[k]] ? catTo(mer.map[k], { note: k }) : mer.map[k]; });
       save('settings', Object.assign({}, mer, { map: m2 })); n++;
     }
     return n;
