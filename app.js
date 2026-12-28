@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.8.3';
+  const VERSION = '1.8.4';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -291,10 +291,12 @@
     if (!S.unlocked) return;
     document.body.classList.toggle('hide-num', S.hide);
     const v = route(); const fn = VIEWS[v] || VIEWS.today;
+    const ae = document.activeElement;
+    if (ae && ae.id === 'tx-q' && v === 'finance' && $('#view').contains(ae)) { S.renderOnBlur = true; paintSync(); return; }
     $('#view').innerHTML = fn();
     $('#top').innerHTML = topBar(v);
     $('#nav').innerHTML = navHtml(v);
-    paintSync(); hydratePhotos(); dateHints($('#view')); fitNumbers($('#view'));
+    paintSync(); hydratePhotos(); dateHints($('#view')); fitNumbers($('#view')); bindTxSearch($('#view'));
     if (S.renderAfter) { const f = S.renderAfter; S.renderAfter = null; f(); }
   }
   function topBar(v) {
@@ -473,16 +475,65 @@
     h += '<div class="card glass">' + bl + '</div>';
     // catatan
     let cl = h2('Catatan ' + monthName(m), 'laporan', tx.length + ' catatan');
+    cl += '<div class="txq"><input class="in" id="tx-q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Cari catatan di semua bulan" placeholder="Cari di semua bulan, misalnya bensin atau 25.000" value="' + esc(S.txQ || '') + '"></div><div id="tx-results"></div><div id="tx-month">';
     const sorted = tx.slice().sort((a, b) => (b.date + b.updatedAt).localeCompare(a.date + a.updatedAt));
     let lastD = '';
-    sorted.slice(0, 60).forEach((x) => {
+    sorted.forEach((x) => {
       if (x.date !== lastD) { cl += '<div class="muted" style="font-weight:700;margin-top:4px">' + fmtMid(x.date) + '</div>'; lastD = x.date; }
       cl += row(catIcon(x.cat), x.note || x.cat, [x.cat, x.wallet, x.who].filter(Boolean).join(' · '), '-' + money(x.amount), 'tx-open', ' data-id="' + x.id + '"');
     });
     if (!tx.length) cl += '<div class="empty">Ketuk tombol tambah untuk mencatat pengeluaran pertama.</div>';
+    cl += '</div>';
     h += '<div class="card glass">' + cl + '</div>';
     return h;
   };
+
+  /* ---------- Cari catatan pengeluaran di semua bulan ---------- */
+  const plain = (v) => String(v == null ? '' : v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  function amountToken(w) {
+    const m = /^(?:rp\.?)?(\d[\d.,]*)(rb|ribu|k|jt|juta)?$/.exec(w); if (!m) return null;
+    let d = m[1];
+    if (m[2]) { const n = Number(d.replace(/\./g, '').replace(',', '.')); if (!isFinite(n)) return null; return String(Math.round(n * (/^(rb|ribu|k)$/.test(m[2]) ? 1000 : 1000000))); }
+    if (/,\d{1,2}$/.test(d)) d = d.replace(/,\d{1,2}$/, '');
+    return d.replace(/[.,]/g, '');
+  }
+  function searchTx(q) {
+    const words = plain(q).replace(/\brp\.?\s+(?=\d)/g, 'rp').replace(/\s+/g, ' ').trim().split(' ').filter((w) => w && w !== 'rp');
+    if (!words.length || plain(q).trim().length < 2) return null;
+    const specials = {}; list('specials').forEach((x) => { specials[x.id] = x.name; });
+    const hits = [];
+    list('tx').forEach((t) => {
+      const hay = plain([t.note, t.merchant, t.cat, t.wallet, t.who, t.source, specials[t.special], fmtLong(t.date)].filter(Boolean).join(' '));
+      const amt = String(num(t.amount)); let exact = false;
+      const okAll = words.every((w) => {
+        const a = amountToken(w);
+        if (a && /\d{2,}/.test(a)) { if (amt === a) { exact = true; return true; } return hay.indexOf(w) >= 0; }
+        return hay.indexOf(w) >= 0;
+      });
+      if (okAll) hits.push({ t: t, exact: exact });
+    });
+    return hits.sort((a, b) => (b.exact - a.exact) || (b.t.date + (b.t.updatedAt || '')).localeCompare(a.t.date + (a.t.updatedAt || ''))).map((x) => x.t);
+  }
+  function paintTxSearch(root) {
+    const q = $('#tx-q', root), out = $('#tx-results', root), mon = $('#tx-month', root); if (!q || !out || !mon) return;
+    const hits = searchTx(q.value);
+    if (!hits) { out.innerHTML = ''; mon.hidden = false; return; }
+    mon.hidden = true;
+    if (!hits.length) { out.innerHTML = '<div class="empty">Belum pernah dicatat. Tidak ada catatan yang cocok dengan \u201c' + esc(q.value.trim()) + '\u201d di semua bulan.</div>'; return; }
+    let h = '<div class="muted">' + hits.length + ' catatan cocok, total ' + money(sum(hits)) + '. Ketuk catatan untuk mengubahnya.</div>';
+    hits.slice(0, 50).forEach((x) => {
+      h += row(catIcon(x.cat), x.note || x.cat, [fmtShort(x.date), x.cat, x.wallet, x.who].filter(Boolean).join(' · '), '-' + money(x.amount), 'tx-open', ' data-id="' + esc(x.id) + '"');
+    });
+    if (hits.length > 50) h += '<div class="muted">Menampilkan 50 catatan terbaru. Tambahkan kata lain supaya hasilnya lebih sempit.</div>';
+    out.innerHTML = h;
+  }
+  function bindTxSearch(root) {
+    const q = $('#tx-q', root); if (!q) return;
+    q.addEventListener('input', () => { S.txQ = q.value; paintTxSearch(root); });
+    q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); q.blur(); } });
+    q.addEventListener('blur', () => { if (S.renderOnBlur) { S.renderOnBlur = false; setTimeout(() => { if (document.activeElement !== q) render(); }, 350); } });
+    if (S.txQ) paintTxSearch(root);
+  }
 
   /* ---------- Rekon bulanan: catatan double, angka janggal, terbesar, dibanding bulan lalu, saran hemat ---------- */
   function rekonCfg() { const r = setting('rekon', null); return Object.assign({ id: 'rekon', notDup: [], okAmt: [], done: {} }, r || {}); }
