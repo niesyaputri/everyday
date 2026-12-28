@@ -1,6 +1,6 @@
 /**
  * ============================================================
- *  everyday. — foods.js (daftar makanan dari WellBite)
+ *  everyday. — foods.js (daftar hidangan sehari-hari)
  *  Nilai per 1 porsi umum, perkiraan dari tabel komposisi pangan
  *  dan label kemasan yang umum. Angka bisa berbeda tergantung
  *  resep & ukuran porsi — selalu bisa direvisi di aplikasi.

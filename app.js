@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.8.1';
+  const VERSION = '1.8.2';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -86,7 +86,7 @@
   const SLOT_ICON = { Sarapan: 'my-today', 'Makan siang': 'makan', 'Makan malam': 'meal-planner', Camilan: 'grocery' };
   const GROUP_WB = { pokok: 'Makanan pokok', lauk: 'Lauk', sayur: 'Sayuran', buah: 'Buah-buahan', hidangan: 'Hidangan', jajan: 'Jajanan', minum: 'Minuman' };
   const fullWords = (s) => String(s || '').replace(/\bsdm\b/gi, 'sendok makan').replace(/\bsdt\b/gi, 'sendok teh').replace(/(\d)\s?ml\b/gi, '$1 mililiter').replace(/(\d)\s?g\b/g, '$1 gram').replace(/\bSKM\b/g, 'susu kental manis');
-  // Makanan: hidangan dengan porsi umum dari WellBite, lalu Everyday Food Master Database (per 100 gram).
+  // Makanan: hidangan sehari-hari dengan porsi umum, lalu Everyday Food Master Database (per 100 gram).
   const r1 = (x) => Math.round(x * 10) / 10;
   const FOODS = (window.WB_FOODS || []).map((f) => {
     const g = f.grams || 100;
@@ -937,7 +937,7 @@
     });
     if (!list('meals').some((m) => m.date === day)) mj += '<div class="empty">Belum ada catatan makan. Ketuk Tambah, lalu cari dari ' + FOODS.length.toLocaleString('id-ID') + ' makanan dan minuman.</div>';
     mj += '<div class="chips"><button class="chip" data-act="meal-new" data-day="' + day + '">Tambah makanan</button>' + (list('meals').some((m) => m.date === day) ? shareBtn('share-meals', 'Bagikan ke WhatsApp', ' data-day="' + day + '"', true) : '') + '</div>';
-    mj += '<div class="muted">Kalori dihitung dari Everyday Food Master Database dan daftar hidangan WellBite, sebagai perkiraan. Target kalori bisa diubah di Pengaturan.</div>';
+    mj += '<div class="muted">Kalori dihitung dari Everyday Food Master Database dan daftar hidangan sehari-hari, sebagai perkiraan. Target kalori bisa diubah di Pengaturan.</div>';
     h += '<div class="card glass">' + mj + '</div>';
     return h;
   };
@@ -1670,7 +1670,7 @@
     S.formSpecial = s;
   }
 
-  // ---------- Agenda (isian seperti AgendaKu)
+  // ---------- Agenda
   function agendaForm(a, day) {
     const isNew = !a;
     a = a || { id: uid('A'), title: '', date: day || todayStr(), endDate: '', start: '', end: '', who: ['Berdua'], location: '', link: '', dress: '', dressNote: '', bring: '', category: 'Keluarga', remind: '1 hari sebelumnya', repeat: 'Tidak', status: 'Terjadwal', notes: '' };

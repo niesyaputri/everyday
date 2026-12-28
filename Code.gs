@@ -24,7 +24,7 @@
  */
 
 const KODE_RUMAH = 'GANTI_DENGAN_KODE_RUMAH';
-const EMAIL_PENGINGAT = [];            // contoh: ['putri@contoh.com', 'fajar@contoh.com']
+const EMAIL_PENGINGAT = [];            // contoh: ['istri@contoh.com', 'suami@contoh.com']
 const VERSI = '1.6.0';
 // Nama kalender di Google Calendar untuk agenda everyday. Kosongkan ('') kalau tidak mau disambungkan.
 const KALENDER_GOOGLE = 'everyday.';

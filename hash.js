@@ -1,6 +1,6 @@
 /**
  * ============================================================
- *  everyday. — hash.js (dari AgendaKu)
+ *  everyday. — hash.js
  *  Turns a PIN or an invitation code into a "fingerprint" (hash)
  *  so the real PIN / code is never stored or published anywhere.
  * ============================================================
@@ -61,7 +61,7 @@
   /** Invitation codes are not case-sensitive. Hashed many times to slow down guessing. */
   function inviteHash(code) {
     var n = String(code || '').trim().toLowerCase();
-    var h = sha256('agendaku-invite:' + n);
+    var h = sha256('everyday-invite:' + n);
     for (var i = 0; i < 5000; i++) h = sha256(h + ':' + n);
     return h;
   }

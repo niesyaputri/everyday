@@ -1,6 +1,6 @@
 /**
  * ============================================================
- *  everyday. — parser.js (dari AgendaKu, untuk paste undangan WhatsApp)
+ *  everyday. — parser.js (untuk paste undangan WhatsApp)
  *  Reads a pasted message (WhatsApp invitation, school notice…)
  *  and pulls out: title, date, time, place, link, things to bring.
  *  Works fully on the phone. No internet or AI service needed.
