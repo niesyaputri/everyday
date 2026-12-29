@@ -246,3 +246,9 @@ body.veil{background:#F4F2FD}
 .txq .in{padding:11px 14px;-webkit-appearance:none;appearance:none}
 #tx-results{display:flex;flex-direction:column;gap:10px}
 #tx-results:empty{display:none}
+.faq-g{font-weight:700;margin:4px 4px -4px}
+.faq{display:flex;flex-direction:column;gap:8px}
+.faq details{border-radius:18px;padding:12px 14px}
+.faq summary{font-size:14px;font-weight:700;cursor:pointer;color:var(--ink);line-height:1.4}
+.faq p{margin:8px 0 0;font-size:13.5px;line-height:1.55;color:#5B6178}
+.linkbtn{background:none;border:0;color:#3F49D6;font-weight:700;font-size:13px;text-decoration:underline;padding:6px;align-self:center}

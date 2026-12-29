@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.8.4';
+  const VERSION = '1.8.5';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1514,7 +1514,7 @@
     ['Liburan dan rumah', [['travel', 'Liburan', 'go', 'planning', 'Itinerary, packing, anggaran'], ['home-maintenance', 'Perawatan rumah', 'go', 'perawatan', 'AC, filter air, mobil'], ['rekening', 'Notes penting', 'go', 'notes', 'Paspor, nomor listrik']]],
     ['Makan dan sehat', [['meal-journal', 'Jurnal makan', 'liv-go', 'Jurnal makan', 'Kalori hari ini'], ['meal-planner', 'Menu minggu ini', 'liv-go', 'Meal planner', 'Rencana masak'], ['grocery', 'Belanja', 'liv-go', 'Belanja', 'Daftar belanja'], ['exercise', 'Olahraga', 'liv-go', 'Olahraga', 'Menit per minggu'], ['habit', 'Kebiasaan', 'liv-go', 'Kebiasaan', 'Centang harian']]],
     ['Cerita kita', [['kenangan', 'Memories', 'go', 'memories', 'Foto dan cerita'], ['jurnal-pribadi', 'Jurnal pribadi', 'go', 'story', 'Terkunci dengan PIN'], ['smart-assistant', 'Saran', 'insight-all', '', 'Dari data kita'], ['annual-review', 'Rangkuman tahunan', 'go', 'review', 'Setiap 31 Desember']]],
-    ['Lainnya', [['profil', 'Pengaturan', 'settings', '', 'PIN, kode rumah, data']]]
+    ['Lainnya', [['profil', 'Pengaturan', 'settings', '', 'PIN, kode rumah, data'], ['privasi', 'Keamanan dan data', 'faq', '', 'Tanya jawab']]]
   ];
   VIEWS.menu = function () {
     let h = head('everyday.', 'Semua menu', 'Semua isi everyday., dikelompokkan sesuai kebutuhan sehari-hari');
@@ -1906,6 +1906,45 @@
     inEl.addEventListener('input', () => { if (inEl.value.length === PIN_LEN) go(); });
   }
 
+
+  /* ---------- Tanya jawab keamanan dan penyimpanan data ---------- */
+  const FAQ = [
+    ['Di mana data disimpan', [
+      ['Di mana catatan everyday. disimpan?', 'Ada dua cara pakai. Di mode HP saja, semua catatan hanya ada di penyimpanan aplikasi di HP ini. Di mode Sheet bersama, catatan disimpan di Google Sheet milik kalian sendiri di Google Drive kalian, dan salinannya ada di HP supaya aplikasi tetap bisa dibuka tanpa internet.'],
+      ['Di mana foto Memories disimpan?', 'Di mode Sheet bersama, foto masuk ke folder everyday. Memories di Google Drive kalian sendiri. Di mode HP saja, foto hanya ada di HP ini. Foto dikecilkan dulu sebelum disimpan.'],
+      ['Apakah orang yang membagikan aplikasi ini bisa melihat dataku?', 'Tidak. Situs everyday. hanya mengirim tampilan aplikasinya ke HP. Catatanmu tidak lewat server lain: di mode HP saja catatan tidak keluar dari HP, dan di mode Sheet bersama catatan langsung dikirim dari HP ke Google Sheet di akun Google kalian sendiri.'],
+      ['Apakah ada data yang dikirim ke pihak lain?', 'Tidak ada catatan yang dikirim ke pihak lain. Yang diunduh dari luar hanya jenis huruf untuk tampilan dan program pembaca tulisan untuk Foto invoice, dan keduanya tidak membawa isi catatanmu.'],
+      ['Siapa saja yang bisa melihat catatanku?', 'Di mode Sheet bersama, pasangan yang tersambung ke Sheet yang sama bisa melihat catatan bersama, seperti keuangan, agenda, dan tagihan. Google Sheet-nya hanya bisa dibuka oleh akun Google pemiliknya dan orang yang dia beri akses. Jurnal pribadi hanya ada di HP penulisnya dan terkunci dengan PIN.'],
+      ['Apakah aplikasi bisa dipakai tanpa internet?', 'Bisa. Catatan baru tersimpan dulu di HP. Di mode Sheet bersama, catatan itu terkirim sendiri ke Sheet saat HP tersambung internet lagi.']
+    ]],
+    ['Kalau ada yang terjadi', [
+      ['Kalau HP hilang atau aplikasi terhapus, bagaimana?', 'Di mode Sheet bersama, catatan tetap aman di Sheet. Pasang everyday. lagi, lalu sambungkan dengan URL aplikasi web dan kode rumah yang sama. Jurnal pribadi tidak ikut kembali karena hanya ada di HP lama. Di mode HP saja, catatan ikut hilang, kecuali kamu punya file cadangan.'],
+      ['Apa yang menghapus data di HP?', 'Menghapus ikon everyday. dari layar utama, menghapus data situs di pengaturan browser, atau memilih Keluar dari HP ini di Pengaturan. Di mode HP saja, unduh cadangan dulu sebelum melakukan salah satunya.'],
+      ['Bagaimana membuat cadangan?', 'Buka Pengaturan, lalu ketuk Unduh cadangan semua data. File cadangan berisi semua catatan, kecuali isi notes rahasia yang tetap teracak. File ini tidak dikunci, jadi simpan di tempat aman dan jangan dikirim ke orang lain.'],
+      ['Kalau kode rumah bocor, apa yang harus dilakukan?', 'Ganti KODE_RUMAH di Code.gs dengan kode baru, simpan, lalu buka Kelola penerapan, Edit, dan Versi baru supaya URL-nya tetap sama. Setelah itu ketik kode rumah baru di Pengaturan di setiap HP. Kode lama langsung tidak bisa dipakai lagi.'],
+      ['Kalau lupa PIN?', 'Di mode Sheet bersama, ketuk Lupa PIN di layar PIN, lalu ketik kode rumah untuk membuat PIN baru. Di mode HP saja, PIN tidak bisa dipulihkan, jadi data di HP itu harus dihapus.']
+    ]],
+    ['Pengaman di aplikasi', [
+      ['Untuk apa PIN?', 'PIN 6 angka dipakai untuk membuka everyday. di HP ini. PIN tidak disimpan apa adanya: HP hanya menyimpan hasil acakannya, bukan PIN-nya. Salah 5 kali membuat aplikasi terkunci sementara, makin lama setiap salah lagi. Di mode Sheet bersama, salah 10 kali harus membuat PIN baru dengan kode rumah.'],
+      ['Apakah catatan di HP dikunci atau diacak?', 'Jurnal pribadi diacak dengan PIN, dan notes rahasia seperti nomor paspor diacak dengan kata kunci rahasia keluarga. Catatan lain disimpan biasa di penyimpanan aplikasi, dan dilindungi oleh PIN everyday. serta kunci layar HP. Karena itu, pastikan HP memakai kunci layar.'],
+      ['Untuk apa kode rumah?', 'Kode rumah dicek oleh Apps Script di akun Google kalian setiap kali HP membaca atau menulis Sheet. Siapa pun yang punya URL aplikasi web dan kode rumah bisa membuka data kalian, jadi bagikan keduanya hanya kepada pasangan. Salah kode berkali-kali membuat sambungan terkunci sementara.'],
+      ['Kenapa Google bilang aplikasi ini belum diverifikasi?', 'Karena Apps Script itu dibuat sendiri di akun Google kalian, bukan aplikasi yang didaftarkan ke Google. Izin yang diminta dipakai oleh kode di akun kalian sendiri untuk Sheet, foto di Drive, dan, kalau dipasang, email pengingat dan Google Calendar.'],
+      ['Apakah foto invoice dikirim ke internet?', 'Tidak. Tulisan di foto dibaca langsung di HP. Saat pertama dipakai, HP mengunduh program pembaca tulisannya. Foto invoice tidak diunggah dan tidak disimpan, yang tersimpan hanya catatan pengeluaran yang kamu pilih.'],
+      ['Kapan everyday. terkunci sendiri?', 'Sesuai pilihan Kunci otomatis di Pengaturan, misalnya setelah 2 menit aplikasi ditutup. Kamu juga bisa mengetuk Kunci sekarang kapan saja.'],
+      ['Bisakah angka disembunyikan?', 'Bisa. Ketuk ikon mata di atas layar untuk menyamarkan semua nominal, misalnya saat HP dilihat orang lain. Di Pengaturan ada pilihan supaya PIN diminta sebelum angka ditampilkan lagi.'],
+      ['Apakah aplikasi mengirim pesan WhatsApp sendiri?', 'Tidak. Pesan hanya dibuat saat kamu mengetuk Bagikan, lalu kamu sendiri yang memilih penerimanya dan menekan kirim di WhatsApp.']
+    ]]
+  ];
+  function faqBody() {
+    const c = S.cfg;
+    let h = '';
+    if (c && c.mode) h += '<div class="card glass">' + h2('Di HP ini', 'privasi') + '<div class="muted">' + (c.mode === 'sheet' ? 'everyday. memakai mode Sheet bersama. Catatan disimpan di Google Sheet milik kalian dan salinannya ada di HP ini.' : 'everyday. memakai mode HP saja. Semua catatan hanya ada di HP ini, jadi unduh cadangan secara rutin.') + '</div></div>';
+    FAQ.forEach((g) => {
+      h += '<div class="muted faq-g">' + esc(g[0]) + '</div><div class="faq">' + g[1].map((q) => '<details class="glass"><summary>' + esc(q[0]) + '</summary><p>' + esc(q[1]) + '</p></details>').join('') + '</div>';
+    });
+    return h;
+  }
+
   /* ============ 9. KATA KUNCI RAHASIA (ENKRIPSI) ============ */
   const b64 = (buf) => btoa(String.fromCharCode.apply(null, new Uint8Array(buf)));
   const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -1975,7 +2014,7 @@
       field('Kunci otomatis', sel('autolock', [[0, 'Langsung saat aplikasi ditutup'], [1, 'Setelah 1 menit'], [2, 'Setelah 2 menit'], [5, 'Setelah 5 menit'], [15, 'Setelah 15 menit']], autoLockMin())) +
       '<button class="switch" data-act="toggle-hidepin" style="width:100%">Minta PIN untuk menampilkan angka<span class="tog' + (store.get('hidePin', true) ? ' on' : '') + '"></span></button>' +
       '<div class="muted">PIN salah 5 kali membuat everyday. terkunci sementara, makin lama setiap salah lagi. Di mode Sheet bersama, salah 10 kali harus membuat PIN baru dengan kode rumah.</div>' +
-      '<button class="btn ghost" data-act="pin-change">Ganti PIN</button><button class="btn ghost" data-act="lock-now">Kunci sekarang</button>' +
+      '<button class="btn ghost" data-act="faq">Tanya jawab keamanan dan data</button><button class="btn ghost" data-act="pin-change">Ganti PIN</button><button class="btn ghost" data-act="lock-now">Kunci sekarang</button>' +
       '<button class="btn ghost" data-act="backup">Unduh cadangan semua data</button>' + '<button class="btn danger" data-act="disconnect">Keluar dari HP ini</button></div>' +
       '<div class="muted" style="text-align:center">everyday. versi ' + VERSION + ' · Our Life, Our Plans, Our Journey.</div>';
     openSheet('Pengaturan', body, (r) => { const al = $('[name="autolock"]', r); if (al) al.addEventListener('change', () => { store.set('autolock', Number(al.value)); toast('Kunci otomatis diubah.'); }); moneyInput(r, 'budget'); $$('[data-lim]', r).forEach((el) => el.addEventListener('input', () => { const n = num(el.value); el.value = n ? n.toLocaleString('id-ID') : ''; })); });
@@ -2363,6 +2402,7 @@
   A['bill-share'] = () => { const r = $('#sheet'); wa(billText(Object.assign({}, S.formBill, billFromForm(r)))); };
   A['bill-num-toggle'] = () => { const el = $('#sheet [name="payNumber"]'); if (!el) return; const hidden = el.dataset.masked === '1'; el.dataset.masked = hidden ? '0' : '1'; el.style.webkitTextSecurity = hidden ? 'none' : 'disc'; const b = $('#sheet [data-act="bill-num-toggle"]'); if (b) b.textContent = hidden ? 'Samarkan' : 'Lihat nomor'; };
   A['bill-num-copy'] = () => { const el = $('#sheet [name="payNumber"]'); if (el && el.value && navigator.clipboard) navigator.clipboard.writeText(el.value).then(() => toast('Nomor disalin.')); };
+  A['faq'] = () => openSheet('Keamanan dan data', faqBody());
   A['token-save'] = async () => {
     const r = $('#sheet'); const tk = formVal(r, 'newtoken'); if (tk.length < 10) { toast('Kode rumah minimal 10 huruf dan angka.'); return; }
     const old = S.cfg.token; S.cfg.token = tk;
@@ -2438,7 +2478,7 @@
       field('URL aplikasi web', '<input class="in" id="g-api" type="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off">') +
       field('Kode rumah', '<input class="in" id="g-token" type="password" placeholder="Kode di Code.gs" autocomplete="off">') +
       (err ? '<div class="notice">' + esc(err) + '</div>' : '') + '<button class="btn" id="g-connect">Sambungkan</button></div>' +
-      '<button class="btn ghost" id="g-local">Coba dulu di HP ini saja</button><div class="muted" style="text-align:center">Mode HP saja menyimpan data di HP ini saja, tanpa Google Sheet.</div>');
+      '<button class="btn ghost" id="g-local">Coba dulu di HP ini saja</button><div class="muted" style="text-align:center">Mode HP saja menyimpan data di HP ini saja, tanpa Google Sheet.</div><button class="linkbtn" data-act="faq">Di mana data disimpan? Baca tanya jawab keamanan</button>');
     $('#g-connect').onclick = async () => {
       const apiUrl = $('#g-api').value.trim(), token = $('#g-token').value.trim();
       if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(apiUrl)) { connectScreen('URL harus diawali https://script.google.com/'); return; }
