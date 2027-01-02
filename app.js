@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.8.6';
+  const VERSION = '1.8.7';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1559,6 +1559,12 @@
     });
   }
   /* ============ 8. PANEL BAWAH (FORM) ============ */
+  function fitSheet() {
+    const sh = $('#sheet'); const vv = window.visualViewport; if (!sh || !vv || $('#sheet-wrap').hidden) { if (sh) { sh.style.maxHeight = ''; sh.style.bottom = ''; } return; }
+    const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    if (kb > 60) { sh.style.bottom = kb + 'px'; sh.style.maxHeight = Math.round(vv.height - 8) + 'px'; } else { sh.style.bottom = ''; sh.style.maxHeight = ''; }
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', fitSheet); window.visualViewport.addEventListener('scroll', fitSheet); }
   function openSheet(title, body, onReady) {
     $('#sheet').innerHTML = '<div class="grab"></div><div class="sheet-head"><h3>' + esc(title) + '</h3><button class="circle glass" data-act="close" aria-label="Tutup">✕</button></div>' + body;
     $('#sheet-wrap').hidden = false; $('#sheet').scrollTop = 0; document.body.classList.add('sheet-open');
@@ -1917,8 +1923,8 @@
       ['Di mana catatan everyday. disimpan?', 'Ada dua cara pakai. Di mode HP saja, semua catatan hanya ada di penyimpanan aplikasi di HP ini. Di mode Sheet bersama, catatan disimpan di Google Sheet milik kalian sendiri di Google Drive kalian, dan salinannya ada di HP supaya aplikasi tetap bisa dibuka tanpa internet.'],
       ['Di mana foto Memories disimpan?', 'Di mode Sheet bersama, foto masuk ke folder everyday. Memories di Google Drive kalian sendiri. Di mode HP saja, foto hanya ada di HP ini. Foto dikecilkan dulu sebelum disimpan.'],
       ['Apakah orang yang membagikan aplikasi ini bisa melihat dataku?', 'Tidak. Situs everyday. hanya mengirim tampilan aplikasinya ke HP. Catatanmu tidak lewat server lain: di mode HP saja catatan tidak keluar dari HP, dan di mode Sheet bersama catatan langsung dikirim dari HP ke Google Sheet di akun Google kalian sendiri.'],
-      ['Apakah ada data yang dikirim ke pihak lain?', 'Catatan yang tersimpan tidak dikirim ke pihak lain. Yang diunduh dari luar hanya jenis huruf untuk tampilan dan program pembaca tulisan untuk Foto invoice, dan keduanya tidak membawa isi catatanmu. Satu pengecualian ada di Catat dengan suara: suaramu diubah menjadi tulisan oleh fitur dikte HP, yang bisa memproses suara di server Apple untuk iPhone atau Google untuk HP Android.'],
-      ['Bagaimana dengan Catat dengan suara?', 'Suara diubah menjadi tulisan oleh fitur dikte bawaan HP, bukan oleh everyday. Di iPhone, Apple yang memprosesnya, dan sebagian bisa dikirim ke server Apple. Di HP Android, Google yang memprosesnya. everyday. hanya menerima tulisannya, tidak merekam atau menyimpan suara, dan tidak ada catatan yang tersimpan sebelum kamu mengetuk Simpan. Kalau tidak mau memakai dikte, ketik saja catatannya.'],
+      ['Apakah ada data yang dikirim ke pihak lain?', 'Catatan yang tersimpan tidak dikirim ke pihak lain. Yang diunduh dari luar hanya jenis huruf untuk tampilan dan program pembaca tulisan untuk Foto invoice, dan keduanya tidak membawa isi catatanmu. Satu pengecualian ada di Catat dengan suara: suaramu diubah menjadi tulisan oleh pengenal suara bawaan HP, yang bisa memproses suara di server Apple untuk iPhone atau Google untuk HP Android.'],
+      ['Bagaimana dengan Catat dengan suara?', 'Ada dua cara: ikon mikrofon di dalam aplikasi, atau mikrofon di keyboard HP. Keduanya memakai pengenal suara bawaan HP dan browser, bukan milik everyday. Di iPhone, Apple yang memprosesnya, dan suara bisa dikirim ke server Apple. Di HP Android, Google yang memprosesnya. everyday. hanya menerima tulisannya, tidak merekam atau menyimpan suara, dan tidak ada catatan yang tersimpan sebelum kamu mengetuk Simpan. Kalau tidak mau memakai dikte, ketik saja catatannya.'],
       ['Siapa saja yang bisa melihat catatanku?', 'Di mode Sheet bersama, pasangan yang tersambung ke Sheet yang sama bisa melihat catatan bersama, seperti keuangan, agenda, dan tagihan. Google Sheet-nya hanya bisa dibuka oleh akun Google pemiliknya dan orang yang dia beri akses. Jurnal pribadi hanya ada di HP penulisnya dan terkunci dengan PIN.'],
       ['Apakah aplikasi bisa dipakai tanpa internet?', 'Bisa. Catatan baru tersimpan dulu di HP. Di mode Sheet bersama, catatan itu terkirim sendiri ke Sheet saat HP tersambung internet lagi.']
     ]],
@@ -2089,24 +2095,23 @@
 
   /* ---------- Catat dengan suara: dikte HP menjadi tulisan, lalu dibaca menjadi beberapa catatan ---------- */
   const SR = () => window.SpeechRecognition || window.webkitSpeechRecognition || null;
-  const homeScreenIos = () => !!(navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)) && /iphone|ipad|ipod/i.test(navigator.userAgent || '');
   const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const DICTATE_HELP = 'Pakai dikte dari keyboard: buka Pengaturan (Settings), Umum (General), Papan Ketik (Keyboard), lalu nyalakan Aktifkan Dikte (Enable Dictation). Setelah itu ketuk kotak di atas dan ketuk ikon mikrofon di keyboard.';
+  const MIC_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><path d="M12 18v3"></path></svg>';
   function voiceForm() {
-    const canMic = !!SR() && !homeScreenIos();
     const body = segTx('voice') +
       '<div class="muted">Ceritakan pengeluaranmu seperti sedang ngobrol, boleh beberapa hari sekaligus. Contoh: Kemarin bensin 50 ribu, makan siang 35 ribu. Hari Rabu belanja sayur 200 ribu.</div>' +
-      (canMic ? '<button class="btn" data-act="voice-mic" id="voice-mic">Mulai bicara</button><div class="muted" id="voice-state"></div>' : '') +
-      '<div class="notice voice-tip">' + (canMic ? 'Kalau tombol di atas tidak jalan, ketuk kotak di bawah, lalu ketuk ikon mikrofon di keyboard dan mulai bicara.' : 'Ketuk kotak di bawah, lalu ketuk ikon mikrofon di keyboard ' + (isIos() ? 'iPhone' : 'HP') + ' dan mulai bicara. Ketuk ikon itu lagi kalau sudah selesai.') + '</div>' +
-      '<div class="f"><label>Yang kamu ucapkan</label><textarea class="in voice-box" name="raw" placeholder="Tulisan dari suaramu muncul di sini. Bisa juga diketik atau diperbaiki langsung."></textarea></div>' +
+      '<div class="notice voice-tip">Ketuk ikon mikrofon di dalam kotak, lalu mulai bicara. Ketuk lagi kalau sudah selesai.</div>' +
+      '<div class="f"><label>Yang kamu ucapkan</label><div class="voice-wrap"><textarea class="in voice-box" name="raw" placeholder="Tulisan dari suaramu muncul di sini. Bisa juga diketik atau diperbaiki langsung."></textarea>' +
+      '<button type="button" class="voice-mic" id="voice-mic" data-act="voice-mic" aria-label="Mulai bicara">' + MIC_SVG + '</button></div><div class="muted voice-state" id="voice-state" role="status" aria-live="polite"></div></div>' +
       '<div id="parsed"></div>' +
-      '<div class="muted" style="text-align:center">Suara diubah menjadi tulisan oleh fitur dikte di HP: Apple di iPhone, Google di HP Android. everyday. hanya menerima tulisannya dan tidak menyimpan suara. Tidak ada yang tersimpan sebelum kamu mengetuk Simpan.</div>';
+      '<div class="muted" style="text-align:center">Suara diubah menjadi tulisan oleh pengenal suara bawaan HP dan browser: Apple di iPhone, Google di HP Android. Suaramu bisa diproses di server mereka. everyday. hanya menerima tulisannya dan tidak menyimpan suara. Tidak ada yang tersimpan sebelum kamu mengetuk Simpan.</div>';
     S.voice = { items: [], edited: false };
     openSheet('Catat dengan suara', body, (r) => {
       const ta = $('[name="raw"]', r); let tm = 0;
       ta.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => { if (!S.voice.edited) showVoice(r, ta.value); }, 350); });
       $('#parsed', r).addEventListener('input', () => { S.voice.edited = true; });
       $('#parsed', r).addEventListener('change', () => { S.voice.edited = true; });
-      if (!canMic) setTimeout(() => { if (ta.isConnected) ta.focus(); }, 250);
     });
   }
   function showVoice(r, text) {
@@ -2132,28 +2137,56 @@
     dateHints(box); items.forEach((x, i) => moneyInput(box, 'vamt-' + i));
   }
   let recog = null;
-  function micStop(msg) {
-    const b = $('#voice-mic'); if (b) b.textContent = 'Mulai bicara';
-    const st = $('#voice-state'); if (st && msg != null) st.textContent = msg;
-    if (recog) { const x = recog; recog = null; try { x.abort(); } catch (e) {} }
+  function micUi(on, msg, bad) {
+    const b = $('#voice-mic'); if (b) { b.classList.toggle('on', !!on); b.setAttribute('aria-label', on ? 'Berhenti mendengar' : 'Mulai bicara'); }
+    const st = $('#voice-state'); if (st && msg != null) { st.textContent = msg; st.classList.toggle('bad', !!bad); }
+  }
+  function micStop(msg, bad) {
+    const x = recog; recog = null;
+    if (x) { clearTimeout(x._t1); clearTimeout(x._t2); clearTimeout(x._t3); try { x.abort(); } catch (e) { try { x.stop(); } catch (e2) {} } }
+    micUi(false, msg, bad);
+  }
+  // Hasil dari iPhone kadang berisi kalimat yang sama berulang dan makin panjang. Ambil yang terpanjang saja.
+  function joinHeard(list) {
+    const out = [];
+    list.forEach((t) => { t = String(t || '').trim(); if (!t) return; const last = out[out.length - 1];
+      if (last && t.toLowerCase().indexOf(last.toLowerCase()) === 0) out[out.length - 1] = t; else if (!(last && last.toLowerCase().indexOf(t.toLowerCase()) === 0)) out.push(t); });
+    return out.join(' ');
   }
   A['voice-mic'] = () => {
-    if (recog) { micStop('Berhenti mendengar.'); return; }
-    const C = SR(); const r = $('#sheet'); const ta = $('[name="raw"]', r); if (!C || !ta) return;
-    let rec; try { rec = new C(); } catch (e) { micStop('Mikrofon tidak bisa dipakai di sini. Pakai ikon mikrofon di keyboard.'); return; }
-    recog = rec; rec.lang = 'id-ID'; rec.continuous = true; rec.interimResults = true;
-    const base = ta.value ? ta.value.replace(/\s*$/, ' ') : ''; let heard = false; let finalText = '';
-    const guard = setTimeout(() => { if (recog === rec && !heard) micStop('Mikrofon tidak merespons. Ketuk kotak di bawah, lalu pakai ikon mikrofon di keyboard.'); }, 6000);
-    rec.onstart = () => { heard = true; const st = $('#voice-state'); if (st) st.textContent = 'Mendengarkan. Ketuk Berhenti kalau sudah selesai.'; };
+    if (recog) { micStop(recog._heard ? 'Selesai mendengar. Cek catatan di bawah.' : 'Berhenti mendengar.'); return; }
+    const r = $('#sheet'); const ta = $('[name="raw"]', r); if (!ta) return;
+    const C = SR();
+    if (!C) { micUi(false, 'HP atau browser ini belum bisa mendengar langsung dari aplikasi. ' + DICTATE_HELP, true); return; }
+    let rec; try { rec = new C(); } catch (e) { micUi(false, 'Mikrofon belum bisa dipakai di sini. ' + DICTATE_HELP, true); return; }
+    recog = rec; rec._heard = false;
+    try { rec.lang = 'id-ID'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1; } catch (e) {}
+    const base = ta.value.trim() ? ta.value.replace(/\s*$/, ' ') : '';
+    const fail = (msg) => { if (recog === rec) micStop(msg, true); };
+    const idle = () => { clearTimeout(rec._t3); rec._t3 = setTimeout(() => { if (recog === rec) micStop(rec._heard ? 'Selesai mendengar. Cek catatan di bawah.' : 'Belum ada suara yang tertangkap. ' + DICTATE_HELP, !rec._heard); }, rec._heard ? 6000 : 9000); };
+    rec._t1 = setTimeout(() => fail('Mikrofon tidak merespons di aplikasi ini. ' + DICTATE_HELP), 5000);
+    rec.onstart = () => { if (recog !== rec) return; clearTimeout(rec._t1); micUi(true, 'Mendengarkan. Silakan bicara, lalu ketuk mikrofon lagi kalau sudah selesai.'); idle(); };
+    rec.onaudiostart = rec.onstart;
     rec.onresult = (e) => {
-      heard = true; let interim = '';
-      for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) finalText += t + ' '; else interim += t; }
-      ta.value = base + finalText + interim; if (!S.voice.edited) showVoice(r, ta.value);
+      if (recog !== rec) return; clearTimeout(rec._t1); rec._heard = true;
+      const fin = [], tmp = [];
+      for (let i = 0; i < e.results.length; i++) { const t = e.results[i][0] ? e.results[i][0].transcript : ''; (e.results[i].isFinal ? fin : tmp).push(t); }
+      ta.value = base + joinHeard(fin.concat(tmp)); micUi(true, 'Mendengarkan. Ketuk mikrofon lagi kalau sudah selesai.');
+      if (!S.voice.edited) showVoice(r, ta.value); idle();
     };
-    rec.onerror = (e) => { clearTimeout(guard); micStop(e && e.error === 'not-allowed' ? 'Izin mikrofon ditolak. Izinkan di pengaturan HP, atau pakai ikon mikrofon di keyboard.' : 'Suara belum tertangkap. Coba lagi, atau pakai ikon mikrofon di keyboard.'); };
-    rec.onend = () => { clearTimeout(guard); if (recog === rec) { recog = null; const b = $('#voice-mic'); if (b) b.textContent = 'Mulai bicara'; const st = $('#voice-state'); if (st) st.textContent = 'Selesai mendengar. Cek catatan di bawah.'; } };
-    const b = $('#voice-mic'); if (b) b.textContent = 'Berhenti';
-    try { rec.start(); } catch (e) { clearTimeout(guard); micStop('Mikrofon belum bisa dimulai. Pakai ikon mikrofon di keyboard.'); }
+    rec.onerror = (e) => {
+      const c = e && e.error;
+      if (c === 'aborted' && recog !== rec) return;
+      fail(c === 'not-allowed' || c === 'service-not-allowed' ? 'Izin mikrofon untuk everyday. ditolak atau belum diizinkan. Izinkan mikrofon di pengaturan HP, atau ' + DICTATE_HELP.charAt(0).toLowerCase() + DICTATE_HELP.slice(1)
+        : c === 'no-speech' ? 'Belum ada suara yang tertangkap. Coba lagi lebih dekat ke HP, atau ' + DICTATE_HELP.charAt(0).toLowerCase() + DICTATE_HELP.slice(1)
+        : c === 'network' ? 'Pengenal suara butuh internet. Cek sambungan, lalu coba lagi.'
+        : c === 'audio-capture' ? 'Mikrofon sedang dipakai aplikasi lain atau tidak ditemukan. ' + DICTATE_HELP
+        : 'Mikrofon di aplikasi ini belum bisa dipakai. ' + DICTATE_HELP);
+    };
+    rec.onend = () => { if (recog === rec) micStop(rec._heard ? 'Selesai mendengar. Cek catatan di bawah.' : 'Belum ada suara yang tertangkap. ' + DICTATE_HELP, !rec._heard); };
+    rec._t2 = setTimeout(() => { if (recog === rec) micStop('Berhenti setelah 2 menit. Ketuk mikrofon lagi untuk melanjutkan.'); }, 120000);
+    micUi(true, 'Menyiapkan mikrofon. Kalau HP meminta izin, pilih Izinkan.');
+    try { rec.start(); } catch (e) { fail('Mikrofon belum bisa dimulai. ' + DICTATE_HELP); }
   };
   A['voice-reread'] = () => { const r = $('#sheet'); const ta = $('[name="raw"]', r); if (ta) showVoice(r, ta.value); };
   A['voice-save'] = () => {
