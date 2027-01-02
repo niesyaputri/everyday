@@ -10,7 +10,7 @@
   'use strict';
   var KEYS = [
     ['Dapur', /(supermarket|superindo|hypermart|lotte|transmart|ranch|grand lucky|carrefour|alfamart|alfamidi|indomaret|lawson|sayur|buah|pasar|grocer|segar|fresh|bakery|daging|ikan|beras|telur)/],
-    ['Makan', /(resto|restoran|rumah makan|warung|cafe|kafe|coffee|kopi|starbucks|janji jiwa|kfc|mcd|mcdonald|burger|pizza|bakso|soto|sate|ayam|gofood|grabfood|shopeefood|makan|food|kitchen|dimsum|sushi|martabak)/],
+    ['Makan', /(resto|restoran|rumah makan|warung|cafe|kafe|coffee|kopi|starbucks|janji jiwa|kfc|mcd|mcdonald|burger|pizza|bakso|soto|sate|ayam|roti|nasi|mie|gofood|grabfood|shopeefood|makan|food|kitchen|dimsum|sushi|martabak)/],
     ['Listrik', /(pln|listrik|token)/],
     ['Air', /(pdam|palyja|aetra|air minum|galon)/],
     ['Internet', /(indihome|biznet|first ?media|myrepublic|iconnet|internet|wifi|cbn)/],
@@ -206,7 +206,131 @@
     }
     return { market: isShopee ? 'Shopee' : 'Belanja online', list: out, wallet: isShopee ? 'Dompet digital' : findWallet(t) };
   }
-  var api = { money: money, orders: orders, toNumber: toNumber };
+
+  // ---------- Catatan lewat suara: satu kalimat panjang bisa berisi beberapa pengeluaran di beberapa hari ----------
+  var UNIT = { nol: 0, satu: 1, se: 1, dua: 2, tiga: 3, empat: 4, lima: 5, enam: 6, tujuh: 7, delapan: 8, sembilan: 9 };
+  var SLANG = { gopek: 500, cepek: 100, seceng: 1000, goceng: 5000, ceban: 10000, gocap: 50000, cepe: 100 };
+  var HARI = { minggu: 0, ahad: 0, senin: 1, selasa: 2, rabu: 3, kamis: 4, jumat: 5, "jum'at": 5, sabtu: 6 };
+  var FILL = /^(terus|trus|terus juga|lalu|habis itu|abis itu|habis|abis|kemudian|dan|sama|juga|pertama|kedua|ketiga|terakhir|oh iya|oh ya|eh|nah|jadi|aku|saya|kita|kami|tuh|deh|sih|ya|yang|untuk|buat|itu|ini|total|totalnya|seharga|sebesar|harganya|sekitar|kira kira|kurang lebih|tadi|udah|sudah|pakai|pake|pas)$/;
+  function addDaysStr(d, n) { var x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + pad(x.getMonth() + 1) + '-' + pad(x.getDate()); }
+  function isNumWord(w) { return UNIT[w] != null || SLANG[w] != null || /^(sepuluh|sebelas|seratus|seribu|sejuta|setengah|belas|puluh|ratus|ribu|rb|k|juta|jt|rupiah|perak)$/.test(w) || /^(rp\.?)?\d[\d.,]*(rb|k|jt|ribu|juta)?$/.test(w); }
+  // Mengubah kata bilangan menjadi angka. Mengembalikan null kalau bukan nominal uang.
+  function wordsToNumber(ws) {
+    var total = 0, cur = 0, small = 0, scaled = false, money = false, lastScale = 0, anyDigit = false;
+    function flushSmall() { cur += small; small = 0; }
+    for (var i = 0; i < ws.length; i++) {
+      var w = ws[i], m;
+      if (w === 'rupiah' || w === 'perak') { money = true; continue; }
+      if (SLANG[w] != null) { flushSmall(); cur += SLANG[w]; money = true; continue; }
+      if ((m = /^(rp\.?)?(\d[\d.,]*)(rb|k|jt|ribu|juta)?$/.exec(w))) {
+        if (m[1]) money = true; anyDigit = true;
+        var d = m[2], n;
+        if (m[3] || /^(ribu|rb|k|juta|jt)$/.test(ws[i + 1] || '')) n = Number(d.replace(/\.(?=\d{3}\b)/g, '').replace(',', '.'));
+        else n = Number(d.replace(/[.,](?=\d{3}(\D|$))/g, '').replace(/[.,]\d{1,2}$/, ''));
+        if (!isFinite(n)) return null;
+        flushSmall(); cur += n;
+        if (m[3]) { var sc = /^(jt|juta)$/.test(m[3]) ? 1e6 : 1e3; total += cur * sc; cur = 0; scaled = true; lastScale = sc; }
+        continue;
+      }
+      if (UNIT[w] != null) { small = UNIT[w]; continue; }
+      if (w === 'sepuluh') { flushSmall(); cur += 10; continue; }
+      if (w === 'sebelas') { flushSmall(); cur += 11; continue; }
+      if (w === 'belas') { cur += small + 10; small = 0; continue; }
+      if (w === 'puluh') { cur += (small || 1) * 10; small = 0; continue; }
+      if (w === 'seratus') { flushSmall(); cur += 100; continue; }
+      if (w === 'ratus') { cur += (small || 1) * 100; small = 0; continue; }
+      if (w === 'setengah') {
+        if (lastScale && cur === 0 && small === 0) { total += lastScale / 2; continue; }
+        flushSmall(); cur += 0.5; continue;
+      }
+      if (w === 'seribu' || w === 'sejuta' || w === 'ribu' || w === 'rb' || w === 'k' || w === 'juta' || w === 'jt') {
+        flushSmall(); var s2 = /^(sejuta|juta|jt)$/.test(w) ? 1e6 : 1e3;
+        total += (w === 'seribu' || w === 'sejuta' ? 1 + cur : (cur || 1)) * s2; cur = 0; scaled = true; lastScale = s2; continue;
+      }
+    }
+    flushSmall(); total += cur; total = Math.round(total);
+    if (!total) return null;
+    if (!scaled && !money && total < 500) return null;
+    if (!scaled && !money && !anyDigit && total < 1000) return null;
+    return { n: total, words: !anyDigit };
+  }
+  function parseDateWords(ws, i, t) {
+    // Mengembalikan { date, len, said } kalau ws[i..] adalah penanda tanggal.
+    var w = ws[i], w1 = ws[i + 1] || '', w2 = ws[i + 2] || '', w3 = ws[i + 3] || '', m;
+    if (w === 'hari' && w1 === 'ini') return { date: t, len: 2, said: 'hari ini' };
+    if (w === 'tadi' && /^(pagi|siang|sore|malam)$/.test(w1)) return { date: t, len: 2, said: 'tadi ' + w1 };
+    if (w === 'kemarin' && w1 === 'lusa') return { date: addDaysStr(t, -2), len: 2, said: 'kemarin lusa' };
+    if (w === 'kemarin' || w === 'kemaren') return { date: addDaysStr(t, -1), len: /^(pagi|siang|sore|malam)$/.test(w1) ? 2 : 1, said: 'kemarin' };
+    var nWord = UNIT[w] != null && w !== 'se' ? UNIT[w] : /^\d{1,2}$/.test(w) ? Number(w) : null;
+    if (nWord != null && w1 === 'hari' && (w2 === 'lalu' || w2 === 'yang' && w3 === 'lalu' || w2 === 'kemarin' || w2 === 'sebelumnya')) return { date: addDaysStr(t, -nWord), len: w2 === 'yang' ? 4 : 3, said: nWord + ' hari lalu' };
+    if ((w === 'seminggu' && w1 === 'lalu') || (w === 'minggu' && w1 === 'lalu')) return { date: addDaysStr(t, -7), len: 2, said: 'seminggu lalu', rough: true };
+    var off = w === 'hari' ? 1 : 0; var dn = ws[i + off];
+    if (HARI[dn] != null && !(!off && dn === 'minggu' && /^(lalu|ini|depan|kemarin)$/.test(ws[i + off + 1] || ''))) {
+      var now = new Date(t + 'T12:00:00').getDay(); var back = (now - HARI[dn] + 7) % 7;
+      var len = off + 1; if (ws[i + len] === 'kemarin' || ws[i + len] === 'lalu') { len++; if (!back) back = 7; }
+      return { date: addDaysStr(t, -back), len: len, said: 'hari ' + dn };
+    }
+    var j = i + (w === 'tanggal' || w === 'tgl' ? 1 : 0), dd = ws[j];
+    if (/^\d{1,2}$/.test(dd || '') && (j > i || BULAN[ws[j + 1]])) {
+      var day = Number(dd), mo = BULAN[ws[j + 1]] || 0, d0 = new Date(t + 'T12:00:00'), y = d0.getFullYear(), L = j - i + 1 + (mo ? 1 : 0);
+      if (!mo) { mo = d0.getMonth() + 1; if (day > d0.getDate()) { mo -= 1; if (!mo) { mo = 12; y -= 1; } } }
+      else if (mo > d0.getMonth() + 1 || (mo === d0.getMonth() + 1 && day > d0.getDate())) y -= 1;
+      if (day < 1 || day > 31) return null;
+      return { date: y + '-' + pad(mo) + '-' + pad(day), len: L, said: 'tanggal ' + day };
+    }
+    return null;
+  }
+  function spoken(raw, opt) {
+    opt = opt || {}; var t = opt.today || today();
+    var text = String(raw || '').replace(/\r/g, ' ');
+    // Pecah per kalimat dan per koma, lalu per kata. Tanda titik di dalam angka tetap dipertahankan.
+    var parts = text.replace(/\brp\.?\s+(?=\d)/gi, 'Rp').replace(/(\d)\.(?=\d)/g, '$1\u00a7').replace(/(\d),(?=\d)/g, '$1\u00a4')
+      .split(/(?:[.!?;\n]+|,\s*|\s+(?=(?:terus|trus|habis itu|abis itu|kemudian)\b))/i).map(function (x) { return String(x || '').replace(/\u00a7/g, '.').replace(/\u00a4/g, ','); });
+    var items = [], curDate = t, curSaid = '', curRough = false, anyDateSaid = false;
+    parts.forEach(function (part) {
+      var prep = String(part).replace(/[()"“”]/g, ' ').replace(/(\d)\s*(rb|ribu|k|jt|juta)\b/gi, '$1 $2');
+      var ow = prep.split(/\s+/).filter(Boolean), ws = ow.map(function (w) { return w.toLowerCase().replace(/[!?:]+$/, ''); });
+      var i = 0, buf = [], segItems = [], dateInPart = false;
+      while (i < ws.length) {
+        var dm = parseDateWords(ws, i, t);
+        if (dm) {
+          if (!dateInPart) segItems.forEach(function (it) { it.date = dm.date; it.said = dm.said; it.rough = dm.rough; });
+          curDate = dm.date; curSaid = dm.said; curRough = !!dm.rough; anyDateSaid = true; dateInPart = true;
+          if (buf.length && segItems.length) { segItems[segItems.length - 1].after = (segItems[segItems.length - 1].after || []).concat(buf); buf = []; }
+          i += dm.len; continue;
+        }
+        if (isNumWord(ws[i]) && ws[i] !== 'se') {
+          var j = i; while (j < ws.length && isNumWord(ws[j])) j++;
+          var nm = wordsToNumber(ws.slice(i, j));
+          if (nm) { segItems.push({ before: buf, amount: nm.n, date: curDate, said: curSaid, rough: curRough }); buf = []; i = j; continue; }
+        }
+        buf.push(i); i++;
+      }
+      var real = function (ix) { return ix.some(function (k) { return !FILL.test(ws[k]); }); };
+      if (buf.length) {
+        if (segItems.length) segItems[segItems.length - 1].after = (segItems[segItems.length - 1].after || []).concat(buf);
+        else if (real(buf) && guessCat(buf.map(function (k) { return ws[k]; }).join(' '), '', opt.learned) !== 'Lainnya') segItems.push({ before: buf, amount: 0, date: curDate, said: curSaid, rough: curRough });
+      }
+      segItems.forEach(function (it) {
+        var ix = (it.before && real(it.before)) ? it.before.concat(it.after && real(it.after) ? it.after : []) : (it.after || []);
+        while (ix.length && FILL.test(ws[ix[0]])) ix = ix.slice(1);
+        while (ix.length && FILL.test(ws[ix[ix.length - 1]])) ix = ix.slice(0, -1);
+        var note = ix.map(function (k) { return ow[k]; }).join(' ').replace(/[,.;]+$/, '').replace(/\s+/g, ' ').trim();
+        var all = (it.before || []).concat(it.after || []).map(function (k) { return ws[k]; }).join(' ');
+        var flags = [];
+        if (!it.amount) flags.push('Jumlahnya belum terdengar');
+        if (!note) flags.push('Belum jelas untuk apa');
+        if (it.rough) flags.push('Cek tanggalnya');
+        note = note.replace(/\b(pakai|pake|lewat|via)\s+(gopay|ovo|dana|shopeepay|linkaja|tunai|cash|kartu kredit|transfer)\b/gi, '').replace(/\s+/g, ' ').trim();
+        note = note ? note.charAt(0).toUpperCase() + note.slice(1) : '';
+        var wallet = /(gopay|ovo|\bdana\b|shopeepay|linkaja|kartu kredit|tunai|cash)/.test(all) ? findWallet(all) : '';
+        items.push({ amount: it.amount, note: note, date: it.date, dateSaid: it.said, cat: guessCat(all, note, opt.learned), wallet: wallet, flags: flags });
+      });
+    });
+    items.forEach(function (x) { if (!x.dateSaid) x.dateGuess = true; });
+    return { items: items, anyDateSaid: anyDateSaid };
+  }
+  var api = { money: money, orders: orders, toNumber: toNumber, spoken: spoken, wordsToNumber: wordsToNumber };
   root.EDParse = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : this);

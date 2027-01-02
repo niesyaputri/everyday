@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.8.5';
+  const VERSION = '1.8.6';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -438,7 +438,7 @@
     h += '<div class="chips" style="justify-content:space-between;align-items:center"><button class="chip" data-act="month" data-v="-1">‹ ' + BULAN[toDate(addMonths(m, -1) + '-01').getMonth()] + '</button><b style="font-size:15px">' + monthName(m) + '</b><button class="chip" data-act="month" data-v="1"' + (m >= ym(todayStr()) ? ' disabled style="opacity:.4"' : '') + '>' + BULAN[toDate(addMonths(m, 1) + '-01').getMonth()] + ' ›</button></div>';
     h += '<div class="tapable" data-act="fin-detail" data-v="" role="button" aria-label="Lihat rincian pengeluaran bulan ini">' + financeHero(m, wf) + '</div>';
     if (duo()) h += chips(['Semua', 'Bersama', fam().A, fam().B], wf === 'Berdua' ? 'Bersama' : wf, 'fin-who');
-    h += '<div class="grid3"><button class="quick glass" data-act="paste" data-v="text">' + icon('ngobrol', 44) + 'Paste teks</button><button class="quick glass" data-act="paste" data-v="photo">' + icon('ewallet', 44) + 'Foto invoice</button><button class="quick glass" data-act="tx-new">' + icon('todo', 44) + 'Ketik manual</button></div>';
+    h += '<div class="grid4q"><button class="quick glass" data-act="paste" data-v="voice">' + icon('smart-assistant', 40) + 'Bicara</button><button class="quick glass" data-act="paste" data-v="text">' + icon('ngobrol', 40) + 'Paste teks</button><button class="quick glass" data-act="paste" data-v="photo">' + icon('ewallet', 40) + 'Foto invoice</button><button class="quick glass" data-act="tx-new">' + icon('todo', 40) + 'Ketik manual</button></div>';
     // per kategori
     const byCat = {}; tx.forEach((t) => { byCat[t.cat || 'Lainnya'] = (byCat[t.cat || 'Lainnya'] || 0) + num(t.amount); });
     const total = sum(tx); const lim = catLimits();
@@ -1581,7 +1581,7 @@
       el.addEventListener('input', paint); el.addEventListener('change', paint); paint();
     });
   }
-  function closeSheet() { $('#sheet-wrap').hidden = true; $('#sheet').innerHTML = ''; document.body.classList.remove('sheet-open'); if (window.scrollX) window.scrollTo(0, window.scrollY); }
+  function closeSheet() { if (recog) micStop(null); $('#sheet-wrap').hidden = true; $('#sheet').innerHTML = ''; document.body.classList.remove('sheet-open'); if (window.scrollX) window.scrollTo(0, window.scrollY); }
   function confirmBox(title, text, yes, onYes, danger) {
     $('#dialog').innerHTML = '<h3>' + esc(title) + '</h3><p>' + esc(text) + '</p><div class="btns"><button class="btn ghost" data-act="dlg-no">Batal</button><button class="btn' + (danger ? ' danger' : '') + '" data-act="dlg-yes">' + esc(yes) + '</button></div>';
     $('#dialog-wrap').hidden = false; S.dlgYes = onYes;
@@ -1611,7 +1611,7 @@
   function txForm(x, prefill) {
     const isNew = !x; x = x || Object.assign({ id: uid('T'), date: todayStr(), who: S.cfg.user, wallet: DW(), cat: 'Dapur', amount: '', note: '', special: '', source: 'Ketik manual' }, prefill || {});
     const specials = list('specials');
-    const body = '<div class="seg glass">' + ['Paste teks', 'Foto invoice', 'Ketik manual'].map((w) => '<button type="button" class="' + (w === 'Ketik manual' ? 'on' : '') + '" data-act="paste" data-v="' + (w === 'Paste teks' ? 'text' : w === 'Foto invoice' ? 'photo' : 'manual') + '">' + w + '</button>').join('') + '</div>' +
+    const body = segTx('manual') +
       '<div class="card glass" style="text-align:center"><div class="f"><label>Berapa yang keluar?</label><input class="amount" name="amount" inputmode="numeric" placeholder="Rp0" value="' + (x.amount ? num(x.amount).toLocaleString('id-ID') : '') + '"></div></div>' +
       '<div class="f"><label>Kategori</label><div class="cats" data-pick="cat">' + CATS.map((c) => '<button type="button" class="cat' + (c[0] === x.cat ? ' on' : '') + '" data-v="' + c[0] + '">' + icon(c[1], 36, { tile: false }) + c[0] + '</button>').join('') + '</div></div>' +
       field('Dibayar oleh', pickHtml('who', WHO(), x.who)) +
@@ -1631,8 +1631,12 @@
   function txText(x) { return 'Pengeluaran ' + rupiah(x.amount) + ' untuk ' + (x.note || x.cat) + ' (' + x.cat + '), dibayar ' + (x.who === 'Berdua' ? 'berdua' : x.who) + ', ' + fmtLong(x.date) + '.\n\nDicatat di everyday.'; }
 
   // ---------- Paste teks dan foto invoice
+  function segTx(on) {
+    return '<div class="seg glass">' + [['voice', 'Bicara'], ['text', 'Paste teks'], ['photo', 'Foto invoice'], ['manual', 'Ketik manual']].map((x) => '<button type="button" class="' + (x[0] === on ? 'on' : '') + '" data-act="paste" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>';
+  }
   function pasteForm(mode) {
-    const body = '<div class="seg glass"><button type="button" class="' + (mode === 'text' ? 'on' : '') + '" data-act="paste" data-v="text">Paste teks</button><button type="button" class="' + (mode === 'photo' ? 'on' : '') + '" data-act="paste" data-v="photo">Foto invoice</button><button type="button" data-act="tx-new">Ketik manual</button></div>' +
+    if (mode === 'voice') { voiceForm(); return; }
+    const body = segTx(mode) +
       (mode === 'text'
         ? '<div class="f"><label>Teks yang di-paste</label>' + area('raw', '', 'Salin notifikasi bank, dompet digital, atau pesan WhatsApp, lalu paste di sini') + '</div><button class="chip" data-act="clip" style="align-self:flex-start">Paste dari clipboard</button>'
         : '<div class="f"><label>Foto invoice atau struk</label><div class="btns"><label class="btn ghost" style="cursor:pointer;flex:1">Pilih dari galeri<input type="file" accept="image/*" name="photo" hidden></label><label class="btn ghost" style="cursor:pointer;flex:1">Ambil foto<input type="file" accept="image/*" capture="environment" name="photo" hidden></label></div><div class="muted">Bisa foto struk, atau screenshot bukti bayar dari galeri.</div><div id="ocr-state" class="muted"></div><img id="ocr-img" alt="" style="display:none;max-width:100%;border-radius:16px"></div>' + '<textarea class="in" name="raw" hidden></textarea>') +
@@ -1913,7 +1917,8 @@
       ['Di mana catatan everyday. disimpan?', 'Ada dua cara pakai. Di mode HP saja, semua catatan hanya ada di penyimpanan aplikasi di HP ini. Di mode Sheet bersama, catatan disimpan di Google Sheet milik kalian sendiri di Google Drive kalian, dan salinannya ada di HP supaya aplikasi tetap bisa dibuka tanpa internet.'],
       ['Di mana foto Memories disimpan?', 'Di mode Sheet bersama, foto masuk ke folder everyday. Memories di Google Drive kalian sendiri. Di mode HP saja, foto hanya ada di HP ini. Foto dikecilkan dulu sebelum disimpan.'],
       ['Apakah orang yang membagikan aplikasi ini bisa melihat dataku?', 'Tidak. Situs everyday. hanya mengirim tampilan aplikasinya ke HP. Catatanmu tidak lewat server lain: di mode HP saja catatan tidak keluar dari HP, dan di mode Sheet bersama catatan langsung dikirim dari HP ke Google Sheet di akun Google kalian sendiri.'],
-      ['Apakah ada data yang dikirim ke pihak lain?', 'Tidak ada catatan yang dikirim ke pihak lain. Yang diunduh dari luar hanya jenis huruf untuk tampilan dan program pembaca tulisan untuk Foto invoice, dan keduanya tidak membawa isi catatanmu.'],
+      ['Apakah ada data yang dikirim ke pihak lain?', 'Catatan yang tersimpan tidak dikirim ke pihak lain. Yang diunduh dari luar hanya jenis huruf untuk tampilan dan program pembaca tulisan untuk Foto invoice, dan keduanya tidak membawa isi catatanmu. Satu pengecualian ada di Catat dengan suara: suaramu diubah menjadi tulisan oleh fitur dikte HP, yang bisa memproses suara di server Apple untuk iPhone atau Google untuk HP Android.'],
+      ['Bagaimana dengan Catat dengan suara?', 'Suara diubah menjadi tulisan oleh fitur dikte bawaan HP, bukan oleh everyday. Di iPhone, Apple yang memprosesnya, dan sebagian bisa dikirim ke server Apple. Di HP Android, Google yang memprosesnya. everyday. hanya menerima tulisannya, tidak merekam atau menyimpan suara, dan tidak ada catatan yang tersimpan sebelum kamu mengetuk Simpan. Kalau tidak mau memakai dikte, ketik saja catatannya.'],
       ['Siapa saja yang bisa melihat catatanku?', 'Di mode Sheet bersama, pasangan yang tersambung ke Sheet yang sama bisa melihat catatan bersama, seperti keuangan, agenda, dan tagihan. Google Sheet-nya hanya bisa dibuka oleh akun Google pemiliknya dan orang yang dia beri akses. Jurnal pribadi hanya ada di HP penulisnya dan terkunci dengan PIN.'],
       ['Apakah aplikasi bisa dipakai tanpa internet?', 'Bisa. Catatan baru tersimpan dulu di HP. Di mode Sheet bersama, catatan itu terkirim sendiri ke Sheet saat HP tersambung internet lagi.']
     ]],
@@ -2020,7 +2025,7 @@
     openSheet('Pengaturan', body, (r) => { const al = $('[name="autolock"]', r); if (al) al.addEventListener('change', () => { store.set('autolock', Number(al.value)); toast('Kunci otomatis diubah.'); }); moneyInput(r, 'budget'); $$('[data-lim]', r).forEach((el) => el.addEventListener('input', () => { const n = num(el.value); el.value = n ? n.toLocaleString('id-ID') : ''; })); });
   }
   function fabMenu() {
-    const items = [['tx-new', 'todo', 'Catat pengeluaran'], ['paste-text', 'ngobrol', 'Paste teks'], ['paste-photo', 'ewallet', 'Foto invoice'], ['agenda-new', 'kalender-bersama', 'Tambah agenda'], ['todo-new', 'todo', 'Tambah to-do'], ['meal-new', 'meal-journal', 'Catat makan'], ['date-new', 'agenda-keluarga', 'Tanggal penting'], ['note-new', 'rekening', 'Tambah notes'], ['trip-new', 'travel', 'Rencana perjalanan'], ['maint-new', 'home-maintenance', 'Perawatan rumah'], ['plan-new', 'meal-planner', 'Menu minggu ini'], ['grocery-new', 'grocery', 'Daftar belanja'], ['ex-new', 'exercise', 'Catat olahraga'], ['memory-new', 'kenangan', 'Tambah memories'], ['goal-new', 'family-goals', 'Family goal']];
+    const items = [['tx-new', 'todo', 'Catat pengeluaran'], ['paste-voice', 'smart-assistant', 'Catat dengan suara'], ['paste-text', 'ngobrol', 'Paste teks'], ['paste-photo', 'ewallet', 'Foto invoice'], ['agenda-new', 'kalender-bersama', 'Tambah agenda'], ['todo-new', 'todo', 'Tambah to-do'], ['meal-new', 'meal-journal', 'Catat makan'], ['date-new', 'agenda-keluarga', 'Tanggal penting'], ['note-new', 'rekening', 'Tambah notes'], ['trip-new', 'travel', 'Rencana perjalanan'], ['maint-new', 'home-maintenance', 'Perawatan rumah'], ['plan-new', 'meal-planner', 'Menu minggu ini'], ['grocery-new', 'grocery', 'Daftar belanja'], ['ex-new', 'exercise', 'Catat olahraga'], ['memory-new', 'kenangan', 'Tambah memories'], ['goal-new', 'family-goals', 'Family goal']];
     openSheet('Catat cepat', '<div class="grid3">' + items.map((x) => '<button class="quick glass" data-act="' + x[0] + '">' + icon(x[1], 44) + esc(x[2]) + '</button>').join('') + '</div>');
   }
 
@@ -2081,6 +2086,93 @@
   A['paste-photo'] = () => pasteForm('photo');
   A.clip = async () => { try { const t = await navigator.clipboard.readText(); const ta = $('#sheet [name="raw"]'); ta.value = t; showParsed($('#sheet'), t, 'Paste teks'); } catch (e) { toast('Tekan lama kotak teks, lalu pilih Tempel dari menu HP.'); } };
   A['parsed-save'] = () => { const p = S.parsed; const x = { id: uid('T'), amount: p.amount, cat: p.cat, who: S.cfg.user, wallet: p.wallet, date: p.date, note: p.merchant || '', special: '', source: p.source, merchant: p.merchant || '' }; save('tx', x); closeSheet(); toast('Tersimpan ' + rupiah(x.amount) + ' untuk ' + x.cat + '.'); };
+
+  /* ---------- Catat dengan suara: dikte HP menjadi tulisan, lalu dibaca menjadi beberapa catatan ---------- */
+  const SR = () => window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  const homeScreenIos = () => !!(navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)) && /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+  const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function voiceForm() {
+    const canMic = !!SR() && !homeScreenIos();
+    const body = segTx('voice') +
+      '<div class="muted">Ceritakan pengeluaranmu seperti sedang ngobrol, boleh beberapa hari sekaligus. Contoh: Kemarin bensin 50 ribu, makan siang 35 ribu. Hari Rabu belanja sayur 200 ribu.</div>' +
+      (canMic ? '<button class="btn" data-act="voice-mic" id="voice-mic">Mulai bicara</button><div class="muted" id="voice-state"></div>' : '') +
+      '<div class="notice voice-tip">' + (canMic ? 'Kalau tombol di atas tidak jalan, ketuk kotak di bawah, lalu ketuk ikon mikrofon di keyboard dan mulai bicara.' : 'Ketuk kotak di bawah, lalu ketuk ikon mikrofon di keyboard ' + (isIos() ? 'iPhone' : 'HP') + ' dan mulai bicara. Ketuk ikon itu lagi kalau sudah selesai.') + '</div>' +
+      '<div class="f"><label>Yang kamu ucapkan</label><textarea class="in voice-box" name="raw" placeholder="Tulisan dari suaramu muncul di sini. Bisa juga diketik atau diperbaiki langsung."></textarea></div>' +
+      '<div id="parsed"></div>' +
+      '<div class="muted" style="text-align:center">Suara diubah menjadi tulisan oleh fitur dikte di HP: Apple di iPhone, Google di HP Android. everyday. hanya menerima tulisannya dan tidak menyimpan suara. Tidak ada yang tersimpan sebelum kamu mengetuk Simpan.</div>';
+    S.voice = { items: [], edited: false };
+    openSheet('Catat dengan suara', body, (r) => {
+      const ta = $('[name="raw"]', r); let tm = 0;
+      ta.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => { if (!S.voice.edited) showVoice(r, ta.value); }, 350); });
+      $('#parsed', r).addEventListener('input', () => { S.voice.edited = true; });
+      $('#parsed', r).addEventListener('change', () => { S.voice.edited = true; });
+      if (!canMic) setTimeout(() => { if (ta.isConnected) ta.focus(); }, 250);
+    });
+  }
+  function showVoice(r, text) {
+    const box = $('#parsed', r); if (!box) return;
+    const res = EDParse.spoken(text, { today: todayStr(), learned: learned() });
+    const items = res.items; S.voice.items = items; S.voice.edited = false;
+    if (!text.trim()) { box.innerHTML = ''; return; }
+    if (!items.length) { box.innerHTML = '<div class="notice">Belum ada pengeluaran yang terbaca. Sebutkan barang dan jumlahnya, misalnya parkir 5 ribu.</div>'; return; }
+    const since = addDays(todayStr(), -120); const old = list('tx').filter((t) => t.date >= since);
+    items.forEach((x) => { x.dup = !!x.amount && old.some((t) => num(t.amount) === x.amount && t.date === x.date); });
+    const ok = items.filter((x) => x.amount && x.note && !x.dup).length;
+    box.innerHTML = '<div class="card glass">' + h2('Terbaca ' + items.length + ' catatan', '', 'cek dulu sebelum disimpan') +
+      items.map((x, i) => {
+        const warn = x.flags.slice(); if (x.dup) warn.unshift('Sepertinya sudah pernah dicatat');
+        return '<div class="ord"><label class="ord-top"><input type="checkbox" name="vck-' + i + '"' + (x.amount && x.note && !x.dup ? ' checked' : '') + '><span class="t"><b>' + esc(fmtMid(x.date)) + (x.dateGuess ? ', hari ini' : '') + '</b>' +
+          (warn.length ? '<small class="ord-warn">' + esc(warn.join('. ')) + '</small>' : '<small>' + (x.dateGuess ? 'Tanggal tidak disebut, jadi diisi hari ini' : 'Dari kata ' + esc(x.dateSaid)) + '</small>') + '</span></label>' +
+          field('Keterangan', inp('vnote-' + i, x.note, 'text', 'Contoh: bensin')) +
+          '<div class="f2">' + field('Jumlah', inp('vamt-' + i, x.amount ? x.amount.toLocaleString('id-ID') : '', 'text', 'Rp0', ' inputmode="numeric"')) + field('Kategori', sel('vcat-' + i, CATS.map((c) => c[0]), x.cat)) + '</div>' +
+          '<div class="f2">' + field('Tanggal', inp('vdate-' + i, x.date, 'date')) + field('Dompet', sel('vwal-' + i, WALLETS(), x.wallet ? wal(x.wallet) : DW())) + '</div></div>';
+      }).join('') +
+      '<div class="muted">Yang belum jelas jumlah atau keperluannya, atau sepertinya sudah tercatat, tidak dicentang. Kalau kamu mengubah isian di sini, tulisan di atas tidak dibaca ulang sampai kamu mengetuk Baca ulang.</div></div>' +
+      '<div class="btns"><button class="btn" data-act="voice-save">Simpan yang dicentang' + (ok ? ' (' + ok + ')' : '') + '</button><button class="btn ghost" data-act="voice-reread">Baca ulang</button></div>';
+    dateHints(box); items.forEach((x, i) => moneyInput(box, 'vamt-' + i));
+  }
+  let recog = null;
+  function micStop(msg) {
+    const b = $('#voice-mic'); if (b) b.textContent = 'Mulai bicara';
+    const st = $('#voice-state'); if (st && msg != null) st.textContent = msg;
+    if (recog) { const x = recog; recog = null; try { x.abort(); } catch (e) {} }
+  }
+  A['voice-mic'] = () => {
+    if (recog) { micStop('Berhenti mendengar.'); return; }
+    const C = SR(); const r = $('#sheet'); const ta = $('[name="raw"]', r); if (!C || !ta) return;
+    let rec; try { rec = new C(); } catch (e) { micStop('Mikrofon tidak bisa dipakai di sini. Pakai ikon mikrofon di keyboard.'); return; }
+    recog = rec; rec.lang = 'id-ID'; rec.continuous = true; rec.interimResults = true;
+    const base = ta.value ? ta.value.replace(/\s*$/, ' ') : ''; let heard = false; let finalText = '';
+    const guard = setTimeout(() => { if (recog === rec && !heard) micStop('Mikrofon tidak merespons. Ketuk kotak di bawah, lalu pakai ikon mikrofon di keyboard.'); }, 6000);
+    rec.onstart = () => { heard = true; const st = $('#voice-state'); if (st) st.textContent = 'Mendengarkan. Ketuk Berhenti kalau sudah selesai.'; };
+    rec.onresult = (e) => {
+      heard = true; let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) finalText += t + ' '; else interim += t; }
+      ta.value = base + finalText + interim; if (!S.voice.edited) showVoice(r, ta.value);
+    };
+    rec.onerror = (e) => { clearTimeout(guard); micStop(e && e.error === 'not-allowed' ? 'Izin mikrofon ditolak. Izinkan di pengaturan HP, atau pakai ikon mikrofon di keyboard.' : 'Suara belum tertangkap. Coba lagi, atau pakai ikon mikrofon di keyboard.'); };
+    rec.onend = () => { clearTimeout(guard); if (recog === rec) { recog = null; const b = $('#voice-mic'); if (b) b.textContent = 'Mulai bicara'; const st = $('#voice-state'); if (st) st.textContent = 'Selesai mendengar. Cek catatan di bawah.'; } };
+    const b = $('#voice-mic'); if (b) b.textContent = 'Berhenti';
+    try { rec.start(); } catch (e) { clearTimeout(guard); micStop('Mikrofon belum bisa dimulai. Pakai ikon mikrofon di keyboard.'); }
+  };
+  A['voice-reread'] = () => { const r = $('#sheet'); const ta = $('[name="raw"]', r); if (ta) showVoice(r, ta.value); };
+  A['voice-save'] = () => {
+    const r = $('#sheet'); const v = S.voice; if (!v || !v.items.length) return;
+    let n = 0, tot = 0, miss = 0;
+    v.items.forEach((x, i) => {
+      const cb = $('[name="vck-' + i + '"]', r); if (!cb || !cb.checked) return;
+      const amt = num(formVal(r, 'vamt-' + i)); const note = formVal(r, 'vnote-' + i);
+      if (!amt) { miss++; return; }
+      const cat = formVal(r, 'vcat-' + i) || 'Lainnya';
+      save('tx', { id: uid('T'), amount: amt, cat: cat, who: S.cfg.user, wallet: formVal(r, 'vwal-' + i) || DW(), date: formVal(r, 'vdate-' + i) || todayStr(), note: note, special: '', source: 'Suara', merchant: '' });
+      if (note) learn(note, cat);
+      n++; tot += amt;
+    });
+    if (miss && !n) { toast('Isi jumlahnya dulu untuk catatan yang dicentang.'); return; }
+    if (!n) { toast('Centang dulu catatan yang mau disimpan.'); return; }
+    micStop(null); closeSheet(); toast(n + ' catatan tersimpan, total ' + rupiah(tot) + '.' + (miss ? ' ' + miss + ' catatan tanpa jumlah dilewati.' : ''));
+  };
+  A['paste-voice'] = () => pasteForm('voice');
   A['orders-save'] = () => {
     const r = $('#sheet'); const o = S.orders; if (!o) return;
     const date = formVal(r, 'odate') || todayStr(); const wallet = formVal(r, 'owallet') || 'Dompet digital';
