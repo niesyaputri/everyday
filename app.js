@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.8.7';
+  const VERSION = '1.8.8';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2096,12 +2096,11 @@
   /* ---------- Catat dengan suara: dikte HP menjadi tulisan, lalu dibaca menjadi beberapa catatan ---------- */
   const SR = () => window.SpeechRecognition || window.webkitSpeechRecognition || null;
   const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const DICTATE_HELP = 'Pakai dikte dari keyboard: buka Pengaturan (Settings), Umum (General), Papan Ketik (Keyboard), lalu nyalakan Aktifkan Dikte (Enable Dictation). Setelah itu ketuk kotak di atas dan ketuk ikon mikrofon di keyboard.';
   const MIC_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><path d="M12 18v3"></path></svg>';
   function voiceForm() {
     const body = segTx('voice') +
       '<div class="muted">Ceritakan pengeluaranmu seperti sedang ngobrol, boleh beberapa hari sekaligus. Contoh: Kemarin bensin 50 ribu, makan siang 35 ribu. Hari Rabu belanja sayur 200 ribu.</div>' +
-      '<div class="notice voice-tip">Ketuk ikon mikrofon di dalam kotak, lalu mulai bicara. Ketuk lagi kalau sudah selesai.</div>' +
+      '<div class="notice voice-tip">Ketuk ikon mikrofon di dalam kotak, lalu mulai bicara dalam Bahasa Indonesia. Ketuk lagi kalau sudah selesai. Bisa juga ketuk kotaknya dan pakai mikrofon di keyboard.</div>' +
       '<div class="f"><label>Yang kamu ucapkan</label><div class="voice-wrap"><textarea class="in voice-box" name="raw" placeholder="Tulisan dari suaramu muncul di sini. Bisa juga diketik atau diperbaiki langsung."></textarea>' +
       '<button type="button" class="voice-mic" id="voice-mic" data-act="voice-mic" aria-label="Mulai bicara">' + MIC_SVG + '</button></div><div class="muted voice-state" id="voice-state" role="status" aria-live="polite"></div></div>' +
       '<div id="parsed"></div>' +
@@ -2136,16 +2135,40 @@
       '<div class="btns"><button class="btn" data-act="voice-save">Simpan yang dicentang' + (ok ? ' (' + ok + ')' : '') + '</button><button class="btn ghost" data-act="voice-reread">Baca ulang</button></div>';
     dateHints(box); items.forEach((x, i) => moneyInput(box, 'vamt-' + i));
   }
-  let recog = null;
-  function micUi(on, msg, bad) {
+  let recog = null, micSeq = 0;
+  const KEYBOARD_TIP = 'Cara lain: ketuk tombol Pakai mikrofon keyboard, lalu ketuk ikon mikrofon di keyboard. Kalau hasilnya bahasa Inggris, ketuk ikon bola dunia di keyboard sampai Bahasa Indonesia yang aktif.';
+  const MIC_WHY = {
+    'tidak-tersedia': 'Browser ini tidak menyediakan pengenal suara untuk aplikasi.',
+    'izin-ditolak': 'Izin mikrofon untuk everyday. ditolak. Izinkan mikrofon di pengaturan HP, lalu coba lagi.',
+    'layanan-ditolak': 'Layanan pengenal suara tidak mengizinkan aplikasi ini. Di aplikasi yang dipasang di layar utama iPhone, Apple sering belum mengizinkannya. Pastikan juga Siri dan Aktifkan Dikte (Enable Dictation) menyala di Pengaturan, Umum, Papan Ketik.',
+    'bahasa-tidak-tersedia': 'Bahasa Indonesia tidak tersedia untuk pengenal suara di HP ini. everyday. tidak beralih ke bahasa lain.',
+    'jaringan': 'Pengenal suara butuh internet dan sambungannya terputus.',
+    'mikrofon-sibuk': 'Mikrofon sedang dipakai aplikasi lain atau tidak ditemukan.',
+    'tidak-ada-suara': 'Mikrofon menyala, tetapi tidak ada suara yang tertangkap.',
+    'tidak-mulai': 'Mikrofon tidak mulai mendengar setelah 8 detik.',
+    'berhenti-tanpa-hasil': 'Pengenal suara langsung berhenti tanpa hasil. Ini sering terjadi di aplikasi yang dipasang di layar utama iPhone.',
+    'diam': 'Mikrofon menyala 10 detik, tetapi tidak ada kata yang terbaca.',
+    'gagal-mulai': 'Pengenal suara menolak dimulai.',
+    'lainnya': 'Pengenal suara berhenti karena kesalahan.'
+  };
+  function micUi(on, msg, bad, code, trail) {
     const b = $('#voice-mic'); if (b) { b.classList.toggle('on', !!on); b.setAttribute('aria-label', on ? 'Berhenti mendengar' : 'Mulai bicara'); }
-    const st = $('#voice-state'); if (st && msg != null) { st.textContent = msg; st.classList.toggle('bad', !!bad); }
+    const st = $('#voice-state'); if (!st) return;
+    if (msg != null) {
+      st.classList.toggle('bad', !!bad);
+      st.innerHTML = esc(msg) + (code ? '<span class="voice-code">Kode: ' + esc(code) + (trail && trail.length ? ' · urutan: ' + esc(trail.join(', ')) : '') + '</span><button type="button" class="chip" data-act="voice-keyboard">Pakai mikrofon keyboard</button>' : '');
+    }
   }
-  function micStop(msg, bad) {
+  function micStop(msg, bad, code) {
     const x = recog; recog = null;
-    if (x) { clearTimeout(x._t1); clearTimeout(x._t2); clearTimeout(x._t3); try { x.abort(); } catch (e) { try { x.stop(); } catch (e2) {} } }
-    micUi(false, msg, bad);
+    if (x) {
+      x._done = true; clearTimeout(x._t1); clearTimeout(x._t2); clearTimeout(x._t3);
+      ['onstart', 'onaudiostart', 'onsoundstart', 'onspeechstart', 'onresult', 'onerror', 'onend', 'onnomatch'].forEach((k) => { try { x[k] = null; } catch (e) {} });
+      try { x.abort(); } catch (e) { try { x.stop(); } catch (e2) {} }
+    }
+    micUi(false, msg, bad, code ? code + (x && x._err && code === 'lainnya' ? ' (' + x._err + ')' : '') : '', x ? x._trail : null);
   }
+  const micFail = (code) => micStop(MIC_WHY[code] + ' ' + KEYBOARD_TIP, true, code);
   // Hasil dari iPhone kadang berisi kalimat yang sama berulang dan makin panjang. Ambil yang terpanjang saja.
   function joinHeard(list) {
     const out = [];
@@ -2153,40 +2176,48 @@
       if (last && t.toLowerCase().indexOf(last.toLowerCase()) === 0) out[out.length - 1] = t; else if (!(last && last.toLowerCase().indexOf(t.toLowerCase()) === 0)) out.push(t); });
     return out.join(' ');
   }
+  // Lepas mikrofon kalau aplikasi ke latar belakang atau lembar ditutup.
+  document.addEventListener('visibilitychange', () => { if (document.hidden && recog) micStop('Berhenti mendengar karena aplikasi ditutup sebentar. Ketuk mikrofon lagi untuk melanjutkan.'); });
+  window.addEventListener('pagehide', () => { if (recog) micStop(null); });
+  A['voice-keyboard'] = () => { micStop(null); const ta = $('#sheet [name="raw"]'); if (ta) { ta.focus(); try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {} } };
   A['voice-mic'] = () => {
-    if (recog) { micStop(recog._heard ? 'Selesai mendengar. Cek catatan di bawah.' : 'Berhenti mendengar.'); return; }
+    if (recog) { const h = recog._heard; micStop(h ? 'Selesai mendengar. Cek catatan di bawah.' : 'Berhenti mendengar.'); return; }
     const r = $('#sheet'); const ta = $('[name="raw"]', r); if (!ta) return;
     const C = SR();
-    if (!C) { micUi(false, 'HP atau browser ini belum bisa mendengar langsung dari aplikasi. ' + DICTATE_HELP, true); return; }
-    let rec; try { rec = new C(); } catch (e) { micUi(false, 'Mikrofon belum bisa dipakai di sini. ' + DICTATE_HELP, true); return; }
-    recog = rec; rec._heard = false;
-    try { rec.lang = 'id-ID'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1; } catch (e) {}
+    if (!C) { micStop(MIC_WHY['tidak-tersedia'] + ' ' + KEYBOARD_TIP, true, 'tidak-tersedia'); return; }
+    let rec; try { rec = new C(); } catch (e) { micStop(MIC_WHY['gagal-mulai'] + ' ' + KEYBOARD_TIP, true, 'gagal-mulai'); return; }
+    rec._id = ++micSeq; rec._heard = false; rec._trail = []; recog = rec;
+    const mine = () => recog === rec && !rec._done;
+    // Sesi baru setiap kali, selalu bahasa Indonesia. Di iPhone satu kalimat per sesi lebih stabil.
+    try { rec.lang = 'id-ID'; rec.continuous = !isIos(); rec.interimResults = true; rec.maxAlternatives = 1; } catch (e) {}
     const base = ta.value.trim() ? ta.value.replace(/\s*$/, ' ') : '';
-    const fail = (msg) => { if (recog === rec) micStop(msg, true); };
-    const idle = () => { clearTimeout(rec._t3); rec._t3 = setTimeout(() => { if (recog === rec) micStop(rec._heard ? 'Selesai mendengar. Cek catatan di bawah.' : 'Belum ada suara yang tertangkap. ' + DICTATE_HELP, !rec._heard); }, rec._heard ? 6000 : 9000); };
-    rec._t1 = setTimeout(() => fail('Mikrofon tidak merespons di aplikasi ini. ' + DICTATE_HELP), 5000);
-    rec.onstart = () => { if (recog !== rec) return; clearTimeout(rec._t1); micUi(true, 'Mendengarkan. Silakan bicara, lalu ketuk mikrofon lagi kalau sudah selesai.'); idle(); };
-    rec.onaudiostart = rec.onstart;
+    const note = (ev) => { if (rec._trail.length < 8) rec._trail.push(ev); };
+    const idle = () => { clearTimeout(rec._t3); rec._t3 = setTimeout(() => { if (!mine()) return; if (rec._heard) micStop('Selesai mendengar. Cek catatan di bawah.'); else micFail('diam'); }, rec._heard ? 5000 : 10000); };
+    rec._t1 = setTimeout(() => { if (mine() && !rec._started) micFail('tidak-mulai'); }, 8000);
+    rec.onstart = () => { note('mulai'); if (!mine()) return; rec._started = true; clearTimeout(rec._t1); micUi(true, 'Mendengarkan dalam Bahasa Indonesia. Silakan bicara, lalu ketuk mikrofon lagi kalau sudah selesai.'); idle(); };
+    rec.onaudiostart = () => { note('audio'); if (!mine()) return; rec._started = true; clearTimeout(rec._t1); };
+    rec.onspeechstart = () => { note('bicara'); if (mine()) idle(); };
     rec.onresult = (e) => {
-      if (recog !== rec) return; clearTimeout(rec._t1); rec._heard = true;
+      note('hasil'); if (!mine()) return; rec._started = true; clearTimeout(rec._t1); rec._heard = true;
       const fin = [], tmp = [];
       for (let i = 0; i < e.results.length; i++) { const t = e.results[i][0] ? e.results[i][0].transcript : ''; (e.results[i].isFinal ? fin : tmp).push(t); }
       ta.value = base + joinHeard(fin.concat(tmp)); micUi(true, 'Mendengarkan. Ketuk mikrofon lagi kalau sudah selesai.');
       if (!S.voice.edited) showVoice(r, ta.value); idle();
     };
     rec.onerror = (e) => {
-      const c = e && e.error;
-      if (c === 'aborted' && recog !== rec) return;
-      fail(c === 'not-allowed' || c === 'service-not-allowed' ? 'Izin mikrofon untuk everyday. ditolak atau belum diizinkan. Izinkan mikrofon di pengaturan HP, atau ' + DICTATE_HELP.charAt(0).toLowerCase() + DICTATE_HELP.slice(1)
-        : c === 'no-speech' ? 'Belum ada suara yang tertangkap. Coba lagi lebih dekat ke HP, atau ' + DICTATE_HELP.charAt(0).toLowerCase() + DICTATE_HELP.slice(1)
-        : c === 'network' ? 'Pengenal suara butuh internet. Cek sambungan, lalu coba lagi.'
-        : c === 'audio-capture' ? 'Mikrofon sedang dipakai aplikasi lain atau tidak ditemukan. ' + DICTATE_HELP
-        : 'Mikrofon di aplikasi ini belum bisa dipakai. ' + DICTATE_HELP);
+      const c = (e && e.error) || 'unknown'; note('error ' + c); if (!mine()) return; rec._err = c;
+      if (c === 'aborted') return;
+      if (c === 'no-speech' && rec._heard) { micStop('Selesai mendengar. Cek catatan di bawah.'); return; }
+      micFail({ 'not-allowed': 'izin-ditolak', 'service-not-allowed': 'layanan-ditolak', 'language-not-supported': 'bahasa-tidak-tersedia', 'bad-grammar': 'lainnya', network: 'jaringan', 'audio-capture': 'mikrofon-sibuk', 'no-speech': 'tidak-ada-suara' }[c] || 'lainnya');
     };
-    rec.onend = () => { if (recog === rec) micStop(rec._heard ? 'Selesai mendengar. Cek catatan di bawah.' : 'Belum ada suara yang tertangkap. ' + DICTATE_HELP, !rec._heard); };
-    rec._t2 = setTimeout(() => { if (recog === rec) micStop('Berhenti setelah 2 menit. Ketuk mikrofon lagi untuk melanjutkan.'); }, 120000);
+    rec.onend = () => {
+      note('selesai'); if (!mine()) return;
+      if (rec._heard) micStop('Selesai mendengar. Ketuk mikrofon lagi untuk menambah. Cek catatan di bawah.');
+      else micFail(rec._err === 'aborted' ? 'lainnya' : 'berhenti-tanpa-hasil');
+    };
+    rec._t2 = setTimeout(() => { if (mine()) micStop('Berhenti setelah 2 menit. Ketuk mikrofon lagi untuk melanjutkan.'); }, 120000);
     micUi(true, 'Menyiapkan mikrofon. Kalau HP meminta izin, pilih Izinkan.');
-    try { rec.start(); } catch (e) { fail('Mikrofon belum bisa dimulai. ' + DICTATE_HELP); }
+    try { rec.start(); } catch (e) { rec._err = e && e.name; micFail('gagal-mulai'); }
   };
   A['voice-reread'] = () => { const r = $('#sheet'); const ta = $('[name="raw"]', r); if (ta) showVoice(r, ta.value); };
   A['voice-save'] = () => {
